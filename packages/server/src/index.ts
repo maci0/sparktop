@@ -8,6 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createStaticHandler } from "./static";
 import {
   PROMETHEUS_CONTENT_TYPE,
   renderPrometheus,
@@ -44,6 +45,7 @@ const HOST = process.env.SPARKTOP_HOST ?? "0.0.0.0";
 const API_TOKEN = process.env.SPARKTOP_TOKEN ?? "";
 /** Static assets, produced by `bun run build:web`. */
 const WEB_ROOT = resolve(process.env.SPARKTOP_WEB_ROOT ?? join(import.meta.dir, "..", "..", "web", "dist"));
+const serveStatic = createStaticHandler(WEB_ROOT);
 /*
  * Read from the manifest rather than repeated as a literal, so a release bump
  * cannot leave the running server reporting the previous version.
@@ -231,61 +233,6 @@ async function persist(): Promise<void> {
   // Env-provided nodes are ephemeral by design and are not written back.
   const persistable = { ...monitor.config, nodes: monitor.config.nodes.filter((n) => !n.id.startsWith("env-")) };
   await saveConfig(persistable, cfgPath);
-}
-
-const MIME: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".avif": "image/avif",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".map": "application/json; charset=utf-8",
-  ".txt": "text/plain; charset=utf-8",
-};
-
-/** Serve the built SPA, falling back to index.html for client-side routes. */
-async function serveStatic(pathname: string): Promise<Response> {
-  if (!existsSync(WEB_ROOT)) {
-    return new Response(
-      "sparktop web UI is not built.\n\nRun: bun run build:web\n\nThe API and WebSocket endpoints are available regardless.",
-      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } }
-    );
-  }
-  // Reject traversal before touching the filesystem.
-  const rel = decodeURIComponent(pathname).replace(/^\/+/, "");
-  const target = resolve(WEB_ROOT, rel);
-  if (!target.startsWith(WEB_ROOT)) return new Response("Forbidden", { status: 403 });
-
-  let file = Bun.file(target);
-  if (!(await file.exists())) {
-    /*
-     * Only client-side routes fall back to the shell. A request that names a
-     * file extension is asking for an asset, and answering it with index.html
-     * returns HTML under a 200 — so a missing image decodes as garbage instead
-     * of failing cleanly, and a missing script fails somewhere far from the
-     * cause.
-     */
-    if (rel !== "" && /\.[a-z0-9]{2,5}$/i.test(rel)) {
-      return new Response("Not found", { status: 404 });
-    }
-    file = Bun.file(join(WEB_ROOT, "index.html"));
-  }
-  if (!(await file.exists())) return new Response("Not found", { status: 404 });
-
-  const ext = (file.name ?? "").slice((file.name ?? "").lastIndexOf("."));
-  const headers: Record<string, string> = { "content-type": MIME[ext] ?? "application/octet-stream" };
-  // Vite emits content-hashed asset names, so they are safe to cache hard.
-  headers["cache-control"] = rel.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
-  return new Response(file, { headers });
 }
 
 // ---------------------------------------------------------------------------
@@ -576,7 +523,7 @@ const server = Bun.serve<SocketData, never>({
       return err("Not found", 404);
     }
 
-    return serveStatic(pathname);
+    return serveStatic(req, pathname);
   },
 
   websocket: {
