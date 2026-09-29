@@ -2,8 +2,9 @@
  * Live cluster feed.
  *
  * The socket is the only data path once connected; the REST endpoints exist for
- * scripting and for the initial paint if the socket is slow. Reconnects use
- * backoff so a restarted server does not get hammered.
+ * scripting and for re-reading the node list after a config write. The first
+ * paint comes from the socket's history backlog. Reconnects use backoff so a
+ * restarted server does not get hammered.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";

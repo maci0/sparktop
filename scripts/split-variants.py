@@ -8,8 +8,8 @@ MSI / GIGABYTE / Acer / ASUS on the right.
 
 Each tile is cropped, its background knocked out to transparency, trimmed to
 the chassis, and written as WebP into packages/web/public/variants/. The web UI
-picks those up automatically and falls back to its drawn vector icons for any
-that are missing.
+picks those up automatically; there is no drawn fallback, so a variant in
+HAS_PHOTO with no file on disk renders a broken image.
 
 Two ways in, depending on what you have:
 

@@ -219,10 +219,13 @@ export class HistoryStore {
   /**
    * Drop series that can no longer receive samples.
    *
-   * Series are created on demand, so without this a cluster that churns nodes,
-   * links or inference endpoints would accumulate ring buffers forever. Keys
-   * are namespaced by kind: `<nodeId>:<metric>`, `cluster:*`, `link:<id>:*` and
+   * Series are created on demand, so without this a cluster that churns nodes or
+   * inference endpoints would accumulate ring buffers forever. Keys are
+   * namespaced by kind: `<nodeId>:<metric>`, `cluster:*`, `link:<id>:*` and
    * `infer:<nodeId>:<port>:*`.
+   *
+   * Only the node-scoped prefixes are filtered by `validNodeIds`; a `link:*`
+   * series is kept unless the caller also passes `validKeys`.
    */
   prune(validNodeIds: Set<string>, validKeys?: Set<string>): void {
     for (const key of this.series.keys()) {

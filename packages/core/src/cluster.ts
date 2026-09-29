@@ -456,7 +456,8 @@ export function inferJobs(nodes: NodeSnapshot[], links: FabricLink[]): Distribut
 
   const jobs: DistributedJob[] = [];
   for (const job of groups.values()) {
-    // A job on a single node is not distributed and is shown with its node.
+    // A job on a single node is not distributed, so it is left out of the
+    // fleet view; it stays visible through that node's container list.
     const nodeIds = new Set(job.members.map((m) => m.nodeId));
     if (nodeIds.size < 2) continue;
     const related = links.filter((l) => nodeIds.has(l.a.nodeId) && nodeIds.has(l.b.nodeId));
@@ -534,9 +535,10 @@ function buildWarnings(
      * unusually hard to notice: utilisation still reads high, the power state
      * still reads P0, and NVML reports no throttle reason at all — the only
      * outward sign is that everything runs at roughly half speed. Detecting it
-     * needs all four facts together, because each on its own is ordinary:
+     * needs all five facts together, because each on its own is ordinary:
      * a low clock alone is an idle GPU, low power alone is a light workload,
-     * and a real thermal or power cap announces itself in the throttle mask.
+     * a cool part is not thermally capped, and a real thermal or power cap
+     * announces itself in the throttle mask.
      */
     const g: NodeSnapshot["gpu"] = n.gpu;
     if (g && g.smClockMhz !== null && g.smClockMaxMhz !== null && g.smClockMaxMhz > 0) {

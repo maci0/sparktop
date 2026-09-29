@@ -2,7 +2,7 @@
  * Drag-to-reorder wrapper for dashboard sections.
  *
  * Uses native HTML5 drag events rather than a drag-and-drop library: the
- * interaction is coarse (six sections, vertical only), and keeping it
+ * interaction is coarse (seven sections, vertical only), and keeping it
  * dependency-free matters for a tool that advertises an auditable dependency
  * tree. Keyboard reordering is provided alongside the mouse affordance so the
  * feature is not mouse-only.

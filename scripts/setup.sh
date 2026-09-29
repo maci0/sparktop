@@ -11,7 +11,11 @@
 #   ./scripts/setup.sh ubuntu@spark-a1b2.local ubuntu@spark-c3d4.local
 #   ./scripts/setup.sh ubuntu@10.0.0.11 ubuntu@10.0.0.12
 #   ./scripts/setup.sh --docker ubuntu@10.0.0.11 ubuntu@10.0.0.12
+#   ./scripts/setup.sh --bun ubuntu@10.0.0.11        # run without Docker
 #   ./scripts/setup.sh --no-start ubuntu@10.0.0.11   # configure only
+#
+# The key it generates and the registry it writes can be moved with
+# SPARKTOP_KEY and SPARKTOP_CONFIG.
 #
 # With no arguments it asks the network which Sparks are out there over mDNS,
 # so you never need to look up an IP address.

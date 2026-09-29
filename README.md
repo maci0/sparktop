@@ -327,7 +327,8 @@ work. It now runs when the listening set moves, and otherwise every few minutes.
 second; it runs every third poll, with the previous reading carried forward in
 between.
 
-Per node, that comes to about **15 SSH execs and 13 engine scrapes a minute**.
+Per node, that comes to about **14 SSH execs a minute**, plus one engine scrape
+per known endpoint on each of the twelve fast polls.
 The defaults are deliberately unhurried: a GB10 serving a model busy-polls in
 both the inference and NCCL paths, so it loses throughput to *being interrupted*
 out of proportion to the CPU a monitor actually uses. Five seconds shows
@@ -352,7 +353,7 @@ leaves the GPU pinned to a low SM clock — commonly a few hundred MHz against a
 because nothing looks wrong: utilisation still reads high, the power state still
 reads P0, and NVML reports **no throttle reason at all**.
 
-`sparktop` raises an alert when four things hold at once, since each alone is
+`sparktop` raises an alert when five things hold at once, since each alone is
 ordinary:
 
 | Signal | Why it is needed |
@@ -360,6 +361,7 @@ ordinary:
 | SM clock below ~45% of `clocks.max.sm` | Boost clocks sit under the ceiling routinely |
 | GPU utilisation ≥ 50% | A low clock on an idle part is correct |
 | Power draw under 35 W | A light workload also draws little |
+| Temperature under 80 °C | A part being capped for heat is hot, not cold |
 | No throttle reason reported | A real thermal or power cap announces itself |
 
 A declared reason downgrades this to a plain "reduced clock" note, because that
@@ -431,8 +433,9 @@ Reported per endpoint:
 | **KV cache** | Cache utilisation |
 | **Speculative** | Draft acceptance rate and mean accepted length, where the engine speculates |
 
-Throughput is averaged over a ten-second window, matching what the engine
-reports about itself. A one-second sample is not wrong so much as meaningless
+Throughput is averaged over a window of at least ten seconds, stretched to three
+poll intervals so it always holds several samples: fifteen seconds at the
+five-second default. A one-second sample is not wrong so much as meaningless
 under speculative decoding: a draft model proposes several tokens per step and
 the target accepts or rejects them, so the counter jumps by a burst and then
 sits still. Successive one-second readings alternate between far too high and
@@ -502,9 +505,10 @@ SQLite (Bun's built-in driver — no external database):
   once a second, because 1Hz for a month is tens of millions of rows.
 
 Both are pruned to a retention window, so the file reaches a steady size and
-stays there. Pruning is relative to the data's own clock, not the wall clock —
-a host with a skewed clock would otherwise delete history that is perfectly
-current by its own timeline.
+stays there. Pruning runs hourly, against the timestamp of the snapshot being
+written rather than a second clock read, so the cutoff and the rows it judges
+come from the same instant. It is not protection against a wrong host clock: a
+host whose clock jumps forward still prunes history that is current.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -622,8 +626,8 @@ and `SPARKTOP_WEB_ROOT`; a flag wins over the environment.
 | `SPARKTOP_FAST_MS` | `5000` | Fast tier interval in ms, at least 250 |
 | `SPARKTOP_SLOW_MS` | `30000` | Slow tier interval in ms, at least 1000 and above the fast tier |
 | `SPARKTOP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` — see [Logs](#logs) |
-| `SPARKTOP_SLOW_REQUEST_MS` | `1000` | Handling time above which a request is logged as slow |
-| `SPARKTOP_STALE_SNAPSHOT_MS` | `60000` | Snapshot age at which `/api/ready` reports not ready |
+| `SPARKTOP_SLOW_REQUEST_MS` | `1000` | Handling time above which a request is logged as slow, at least 1 |
+| `SPARKTOP_STALE_SNAPSHOT_MS` | `60000` | Snapshot age at which `/api/ready` reports not ready, at least 1 |
 | `SPARKTOP_DATA` | `./data/sparktop.db` | History database path, or `off` to keep the server stateless |
 | `SPARKTOP_RETENTION_DAYS` | `30` | Days of history to keep |
 | `SPARKTOP_SAMPLE_MS` | `60000` | Downsampling interval for stored history |
@@ -652,15 +656,21 @@ same thing: use the default.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Liveness. Reachable without a token so orchestration can probe it; node counts are included only for an authorised caller |
-| `GET` | `/api/ready` | Readiness. `503` when nodes are configured but the collector is not producing snapshots; `200` otherwise |
+| `GET` | `/api/ready` | Readiness. `503` when at least one node is enabled and the collector is not producing snapshots; `200` otherwise, including when no node is enabled |
 | `GET` | `/api/snapshot` | Latest `ClusterSnapshot` |
 | `GET` | `/api/history` | Chart history (shared timeline + series) |
-| `GET` | `/api/config` | Nodes with all secrets stripped |
+| `GET` | `/api/config` | Nodes with all secrets stripped, plus the tier intervals |
+| `GET` | `/api/nodes` | Node list with all secrets stripped |
+| `GET` | `/api/control` | Whether container controls are enabled and whether a token is required |
+| `GET` | `/api/nodes/:id/images` | Images present on the node. Read-only, so it stays available with controls disabled |
 | `POST` | `/api/nodes` | Add a node; polling starts immediately. Re-posting the same user, host and port updates that node instead of adding a second one (201 when created, 200 when it already existed) |
 | `POST` | `/api/nodes/test` | Dry-run a connection without saving |
 | `PATCH` | `/api/nodes/:id` | Edit a node; 409 if another node already uses that host, port and user |
 | `DELETE` | `/api/nodes/:id` | Remove a node |
-| `GET` | `/api/runs` | Serving sessions from durable history |
+| `POST` | `/api/nodes/:id/container` | `start`, `stop` or `restart` a container. `403` when controls are disabled, `400` for a container name that fails validation |
+| `POST` | `/api/nodes/:id/swap` | Plan an image swap; the plan is always returned and only applied when `apply` is set. `pullOnly` pulls without planning. `403` when controls are disabled |
+| `GET` | `/api/runs` | Serving sessions from durable history. `?days` defaults to 7 (1 to 3650) and `?limit` to 50 (1 to 500); an unparseable or out-of-range value falls back to the default |
+| `GET` | `/api/runs/samples` | Stored throughput samples. `?days` defaults to 1 (1 to 3650), optionally narrowed with `?endpoint=` |
 | `GET` | `/api/updates` | Whether newer commits or images exist |
 | `WS` | `/ws` | Snapshot stream |
 | `GET` | `/metrics` | Prometheus exposition — see below |
@@ -688,7 +698,7 @@ node cannot stall it, and scraping cannot slow collection down. The body is
 cached against the snapshot's timestamp, so several Prometheus servers share one
 render and a scrape costs about 0.4 ms.
 
-Roughly 43 families cover nodes, GPUs, thermals, disks, fabric ports and links,
+Roughly 55 families cover nodes, GPUs, thermals, disks, fabric ports and links,
 and every inference endpoint. Values follow convention rather than sparktop's
 internals — bytes and seconds, percentages as 0-1 ratios, `_total` on counters.
 Two deliberate choices:
@@ -710,6 +720,7 @@ no fleet graph moves and nothing looks wrong.
 
 | Metric | Watch it for |
 |---|---|
+| `sparktop_server_up` | `0`, meaning the process is not serving at all. The one signal no other metric can substitute for |
 | `sparktop_snapshot_age_seconds` | Rising. The collector has stopped producing. Also what `/api/ready` turns `503` on |
 | `sparktop_snapshots_total` | Flat, while a poll interval is long past |
 | `sparktop_server_errors_total{source}` | `request_failed`, `control_failed`, `history_write`, `unhandled_rejection`, `uncaught` |

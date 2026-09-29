@@ -203,7 +203,7 @@ describe("controlEnabled", () => {
 
   test("refuses a value it cannot interpret rather than leaving controls live", () => {
     process.env.SPARKTOP_DISABLE_CONTROL = "disable";
-    expect(() => controlEnabled()).toThrow(/SPARKTOP_DISABLE_CONTROL must be 1 or 0/);
+    expect(() => controlEnabled()).toThrow(/SPARKTOP_DISABLE_CONTROL must be 1, 0, true, false, yes, no, on or off/);
   });
 });
 

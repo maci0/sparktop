@@ -15,8 +15,10 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync, timingSafeEq
 
 const ALGO = "aes-256-gcm";
 const PREFIX = "enc.v1:";
-/** Fixed salt: the secret is already high-entropy, and a per-record salt would
- *  force a scrypt run per decrypt. Rotate SPARKTOP_SECRET to rotate keys. */
+/** Fixed salt: the secret is already high-entropy, and `deriveKey` caches the
+ *  result for the process, so a per-record salt would cost a scrypt derivation
+ *  on every encrypt and decrypt rather than once. Rotate SPARKTOP_SECRET to
+ *  rotate keys. */
 const SALT = Buffer.from("sparktop.credential.v1");
 
 let cachedKey: Buffer | null = null;

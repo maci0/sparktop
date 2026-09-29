@@ -165,10 +165,11 @@ let latest: ClusterSnapshot | null = null;
 /**
  * Report a repeating fault once, then rarely, then once more when it clears.
  *
- * Anything on the snapshot path runs about once a second, so logging a failure
- * where it happens turns a stuck disk into ~86,000 identical lines a day —
- * unbounded in `docker logs`, and burying whatever else went wrong. The first
- * occurrence is worth a line; the ten-thousandth is worth a count.
+ * Anything on the snapshot path runs once per broadcast, about every five
+ * seconds at the default fast interval, so logging a failure where it happens
+ * turns a stuck disk into ~17,000 identical lines a day — unbounded in
+ * `docker logs`, and burying whatever else went wrong. The first occurrence is
+ * worth a line; the ten-thousandth is worth a count.
  */
 function makeFaultLog(what: string, source: string, quietMs = 60_000) {
   // Null rather than 0 for "not currently failing": zero is a legitimate
@@ -227,7 +228,7 @@ const historyFault = makeFaultLog("history write", "history_write");
  * A node that goes unreachable is visible in the dashboard and in
  * `sparktop_node_up`, but a `docker logs` tail of a server whose whole job is
  * watching other machines said nothing at all about it. A per-snapshot log
- * would be ~86,000 lines a day per dead node, so this reports the edge, not
+ * would be ~17,000 lines a day per dead node, so this reports the edge, not
  * the state: the transition and how long it lasted when it ends.
  */
 const nodeState = new Map<string, { status: string; since: number }>();
@@ -411,7 +412,7 @@ function routeOf(pathname: string): string {
 }
 
 /** Requests slower than this are logged, since a slow endpoint and a failing one look alike from outside. */
-const SLOW_REQUEST_MS = Number(process.env.SPARKTOP_SLOW_REQUEST_MS ?? 1_000);
+const SLOW_REQUEST_MS = envInt("SPARKTOP_SLOW_REQUEST_MS", { fallback: 1_000, min: 1 });
 
 function requestId(req: Request): string {
   const incoming = req.headers.get("x-request-id");
@@ -602,7 +603,7 @@ const wsHandlers = {
  * Readiness goes 503 when the collector stops producing, so traffic is taken
  * away and the metric (`sparktop_snapshot_age_seconds`) says why.
  */
-const STALE_SNAPSHOT_MS = Number(process.env.SPARKTOP_STALE_SNAPSHOT_MS ?? 60_000);
+const STALE_SNAPSHOT_MS = envInt("SPARKTOP_STALE_SNAPSHOT_MS", { fallback: 60_000, min: 1 });
 
 const server = Bun.serve<SocketData, never>({
   port: PORT,

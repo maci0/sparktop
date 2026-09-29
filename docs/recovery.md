@@ -13,6 +13,7 @@ repository:
 | Node registry | `$SPARKTOP_CONFIG`, default `./config/nodes.json` | The list of nodes, their ids and their sealed SSH credentials. Re-enterable, but the ids are what history is keyed by, so new ids orphan the old runs. |
 | `SPARKTOP_SECRET` | your `.env` | Every sealed password and passphrase. **Not backed up.** Without the same value, `nodes.json` is unreadable and the nodes must be re-entered with keys. |
 | SSH private key | `./config/id_ed25519` | Access to every node. Re-generate and re-authorise with `ssh-copy-id`. |
+| Host key pins | `$SPARKTOP_HOST_KEYS`, default `./config/host-keys.json` | Which SSH key each host was first seen with. **Not in any backup.** A new host re-pins on first contact, or refuses every connection under `SPARKTOP_STRICT_HOST_KEYS=1`. |
 
 The live charts, the update cache and the current snapshot are in memory and
 rebuild themselves within one poll interval. Nothing else is stored: there is no
@@ -20,20 +21,22 @@ queue, no cache directory, and no second database.
 
 ## What is protected, and what is not
 
-- **Protected against a bad deploy.** The schema only ever adds nullable
-  columns and an index, and adding them is idempotent, so an upgrade followed by
-  a rollback leaves the older version reading the same rows. Nothing is dropped
-  or rewritten.
+- **Mostly protected against a bad deploy.** Migrations add nullable columns and
+  indexes idempotently, so an older version keeps reading the rows. One is not
+  read-only: it deletes duplicate `(ts, endpoint_id)` sample rows before
+  creating the unique index that forbids them. That delete is permanent and does
+  not come back on rollback.
 - **Protected against a process crash.** WAL journalling, so an interrupted
   write costs the current sample and nothing else.
 - **Not protected against a lost disk or host** until you have run a backup.
-  Retention (30 days by default) deletes old rows on purpose; it is a size
-  policy, not a copy.
+  Retention (`SPARKTOP_RETENTION_DAYS`, 30 days by default) deletes old rows on
+  purpose; it is a size policy, not a copy.
 - **Not protected against deletion of the live files.** Both paths are writable
   by the same user that serves the dashboard. A backup on a different host is
   the only thing that survives that.
-- **Not protected by the retention window.** Pruning runs hourly against the
-  oldest timestamp in the data, so it cannot prune by a mistake in the clock.
+- **Retention is not a safety net.** Pruning runs hourly against the timestamp
+  of the snapshot being written, which is the collector's own wall clock, so a
+  host whose clock jumps forward prunes history that is still current.
 
 ## RPO and RTO
 
@@ -82,10 +85,12 @@ bun scripts/backup.ts --verify /path/to/sparktop-2026-09-29_10-00-00
 ```
 
 Checksums are verified, the database is integrity-checked and opened, and
-nothing is written to the live paths. The unit tests in
-`packages/core/src/backup.test.ts` do the same round trip against a real
-database, so the restore path is exercised on every `bun test` rather than
-first during an incident.
+nothing is written to the live paths. It reads the backup back through the
+restore path into a scratch directory beside the backup and deletes that
+afterwards, so the destination needs free space for a second copy while the
+check runs. The unit tests in `packages/core/src/backup.test.ts` do the same
+round trip against a real database, so the restore path is exercised on every
+`bun test` rather than first during an incident.
 
 ## Restoring
 
@@ -149,3 +154,7 @@ bun scripts/backup.ts --restore --dest /mnt/nas/sparktop --force
 
 Nothing is host-specific inside them, and nothing in the store records where it
 was collected.
+
+The host key pin file is not part of that. If you run with
+`SPARKTOP_STRICT_HOST_KEYS=1`, copy it across before starting or every
+connection is refused until the pins are re-seeded.

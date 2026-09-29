@@ -218,13 +218,14 @@ export class HistoryDb {
     }
 
     /*
-     * Prune against the data's own clock, not the wall clock.
+     * Prune against the timestamp of the snapshot being recorded, rather than a
+     * second Date.now() read, so the cutoff and the rows it judges come from the
+     * same instant.
      *
-     * Retention is "the last N days of what was recorded". Using Date.now()
-     * instead compares stored timestamps to an unrelated reference, so a host
-     * whose clock is wrong or jumps forward silently deletes history that is
-     * perfectly current by its own timeline. Hourly is far more often than
-     * needed to hold the file at a steady size.
+     * That is a consistency guarantee, not protection against a wrong host
+     * clock: snap.ts is the wall clock at snapshot time (see cluster.ts), so a
+     * host whose clock jumps forward still prunes history that is current.
+     * Hourly is far more often than needed to hold the file at a steady size.
      */
     if (snap.ts - this.lastPruneAt >= PRUNE_INTERVAL_MS) {
       this.lastPruneAt = snap.ts;

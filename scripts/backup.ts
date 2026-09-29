@@ -33,7 +33,8 @@ const usage = `usage: bun scripts/backup.ts [--dest <dir>] [--keep <n>]
   --dest <dir>   where backups live (default: ./backups)
   --keep <n>     backups to retain (default: 14)
   --restore      restore into the live config and data paths
-  --verify       read the newest backup back and report, changing nothing
+  --verify       read the newest backup back through a scratch copy and report;
+                 the live paths are never touched
   --force        overwrite an existing live store
 `;
 
@@ -77,10 +78,17 @@ try {
     const dir = resolve(target ?? latestBackup(dest) ?? "");
     if (!target && !existsSync(dir)) throw new Error(`No backup found under ${dest}`);
     const manifest = readManifest(dir);
-    // restore() into a scratch pair proves the files load; discard afterwards.
+    // restore() into a scratch pair proves the files load. The scratch holds a
+    // full copy of the backup, so it is removed on the failing path too: a
+    // failed verify that quietly left one beside the backup doubles what the
+    // destination holds, and nothing later reports it.
     const scratch = `${dir}.verify`;
-    const result = restore(dir, { dataPath: join(scratch, "sparktop.db"), configPath: join(scratch, "nodes.json") });
-    rmSync(scratch, { recursive: true, force: true });
+    let result;
+    try {
+      result = restore(dir, { dataPath: join(scratch, "sparktop.db"), configPath: join(scratch, "nodes.json") });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
     console.log(`ok  ${dir}`);
     console.log(`    taken ${manifest.createdAt}`);
     for (const f of manifest.files) console.log(`    ${f.name}  ${f.bytes} bytes  ${f.sha256.slice(0, 12)}`);

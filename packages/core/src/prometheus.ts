@@ -5,7 +5,8 @@
  * projection of the latest snapshot rather than a second collection path — a
  * scrape never touches SSH, never blocks on a node, and cannot slow the
  * collector down. The cost is that metrics are as fresh as the last poll
- * (about a second) rather than as fresh as the scrape, which is the right
+ * (five seconds at the default fast interval) rather than as fresh as the
+ * scrape, which is the right
  * trade: a Prometheus server scraping every 15s does not want to trigger a
  * fleet-wide SSH round trip, and a slow node would otherwise stall the scrape.
  *

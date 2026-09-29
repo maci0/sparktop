@@ -81,7 +81,9 @@ export function controlEnabled(): boolean {
   if (raw === undefined || raw === "") return true;
   if (DISABLED_BY.has(raw)) return false;
   if (ENABLED_BY.has(raw)) return true;
-  throw new Error(`SPARKTOP_DISABLE_CONTROL must be 1 or 0, got ${JSON.stringify(raw)}`);
+  throw new Error(
+    `SPARKTOP_DISABLE_CONTROL must be 1, 0, true, false, yes, no, on or off, got ${JSON.stringify(raw)}`
+  );
 }
 
 export function assertContainer(id: string): string {
