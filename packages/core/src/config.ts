@@ -102,6 +102,37 @@ export interface NodeInput {
   enabled?: boolean;
 }
 
+/**
+ * The connection a node is reached over.
+ *
+ * The natural key of a node: two registry entries naming the same user, host
+ * and port are the same machine, however many times it was added. A request
+ * that is retried, or a button pressed twice, has to land on the existing entry
+ * rather than a second one polling the same host.
+ */
+export function nodeIdentity(n: Pick<NodeConfig, "host" | "port" | "username">): string {
+  return `${n.username}@${n.host}:${n.port ?? 22}`;
+}
+
+/**
+ * Fold a node into the registry under its connection identity.
+ *
+ * Adding a node is one request away from being two — a retry, a double click, a
+ * replayed body — and a registry keyed on a fresh id would grow a second entry
+ * for the same machine, polling it twice and showing it twice. An entry already
+ * naming this connection is therefore updated in place, keeping its id so the
+ * node's history and chart series stay attached across the update.
+ */
+export function upsertNodeConfig(
+  nodes: readonly NodeConfig[],
+  incoming: NodeConfig
+): { node: NodeConfig; created: boolean } {
+  const identity = nodeIdentity(incoming);
+  const existing = nodes.find((n) => nodeIdentity(n) === identity);
+  if (!existing) return { node: incoming, created: true };
+  return { node: { ...incoming, id: existing.id, addedAt: existing.addedAt }, created: false };
+}
+
 export function buildNodeConfig(input: NodeInput, id: string = randomUUID()): NodeConfig {
   if (!input.host?.trim()) throw new Error("host is required");
   if (!input.username?.trim()) throw new Error("username is required");

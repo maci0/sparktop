@@ -156,6 +156,27 @@ export class HistoryDb {
     this.addColumn("samples", "gen_tokens_total", "REAL");
     this.addColumn("samples", "prompt_tokens_total", "REAL");
     this.addColumn("samples", "cached_prompt_tokens_total", "REAL");
+
+    /*
+     * One row per instant per endpoint, enforced by the database.
+     *
+     * Recording the same snapshot twice — a replayed poll, a restart that
+     * forgets its sampling cursor, two collectors briefly overlapping — wrote
+     * the instant twice, and every chart reading that window counted it twice.
+     * A unique index makes the second write a no-op instead of a doubled
+     * point.
+     *
+     * The dedupe runs first and is itself re-runnable: keeping the earliest
+     * row of each pair converges after one pass, and `IF NOT EXISTS` then
+     * creates the index on a second run rather than failing. An index cannot
+     * be added while duplicates exist, so the order is load-bearing.
+     */
+    this.db.exec(`
+      DELETE FROM samples WHERE rowid NOT IN (
+        SELECT MIN(rowid) FROM samples GROUP BY ts, endpoint_id
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS samples_identity ON samples (ts, endpoint_id);
+    `);
   }
 
   /** Add a column when it is not already present. */
@@ -276,8 +297,11 @@ export class HistoryDb {
   }
 
   private writeSamples(ts: number, endpoints: InferenceEndpoint[]): void {
+    // OR IGNORE, not a plain insert: a repeat of an instant already recorded is
+    // the same sample, and the unique index on (ts, endpoint_id) is what turns
+    // the repeat into a no-op rather than a second point on every chart.
     const insert = this.db.query(
-      `INSERT INTO samples (ts, endpoint_id, node_id, tokens_per_sec, requests_running, kv_cache_pct,
+      `INSERT OR IGNORE INTO samples (ts, endpoint_id, node_id, tokens_per_sec, requests_running, kv_cache_pct,
                             prompt_tokens_per_sec, prompt_computed_tokens_per_sec,
                             gen_tokens_total, prompt_tokens_total, cached_prompt_tokens_total)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

@@ -602,9 +602,9 @@ Everything is optional; nodes can also be managed at runtime through the API or 
 | `GET` | `/api/snapshot` | Latest `ClusterSnapshot` |
 | `GET` | `/api/history` | Chart history (shared timeline + series) |
 | `GET` | `/api/config` | Nodes with all secrets stripped |
-| `POST` | `/api/nodes` | Add a node; polling starts immediately |
+| `POST` | `/api/nodes` | Add a node; polling starts immediately. Re-posting the same user, host and port updates that node instead of adding a second one (201 when created, 200 when it already existed) |
 | `POST` | `/api/nodes/test` | Dry-run a connection without saving |
-| `PATCH` | `/api/nodes/:id` | Edit a node |
+| `PATCH` | `/api/nodes/:id` | Edit a node; 409 if another node already uses that host, port and user |
 | `DELETE` | `/api/nodes/:id` | Remove a node |
 | `GET` | `/api/runs` | Serving sessions from durable history |
 | `GET` | `/api/updates` | Whether newer commits or images exist |

@@ -256,6 +256,64 @@ describe("summary", () => {
   });
 });
 
+describe("recording twice", () => {
+  test("a repeated snapshot leaves one sample and one run", () => {
+    /*
+     * The failure this guards against: a replayed poll, or a restart that
+     * forgets its sampling cursor, writes the same instant twice and every
+     * chart reading that window counts it twice.
+     */
+    const s = db();
+    const snapAt = snap(T0, [endpoint({ generationTokensTotal: 1000, requestsFinishedTotal: 100 })]);
+    s.record(snapAt);
+    s.record(snapAt);
+    s.record(snapAt);
+    expect(s.samples(0)).toHaveLength(1);
+    expect(s.runs()).toHaveLength(1);
+    expect(s.summary(0).tokensGenerated).toBe(0);
+    s.close();
+  });
+
+  test("a repeat does not disturb the run's counters", () => {
+    const s = db();
+    s.record(snap(T0, [endpoint({ generationTokensTotal: 1000, requestsFinishedTotal: 100 })]));
+    s.record(snap(T0 + 1000, [endpoint({ generationTokensTotal: 1400, requestsFinishedTotal: 120 })]));
+    // The same snapshot arriving twice at the end.
+    s.record(snap(T0 + 2000, [endpoint({ generationTokensTotal: 1900, requestsFinishedTotal: 140 })]));
+    s.record(snap(T0 + 2000, [endpoint({ generationTokensTotal: 1900, requestsFinishedTotal: 140 })]));
+    const runs = s.runs();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.tokensGenerated).toBe(900);
+    expect(runs[0]!.requestsServed).toBe(40);
+    s.close();
+  });
+
+  test("collapses duplicates already present in an existing database", () => {
+    // A file written before the unique index existed, with a doubled instant.
+    const path = join(tmpdir(), `sparktop-dupes-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    const legacy = new Database(path, { create: true });
+    legacy.exec(`
+      CREATE TABLE samples (
+        ts INTEGER NOT NULL, endpoint_id TEXT NOT NULL, node_id TEXT NOT NULL,
+        tokens_per_sec REAL NOT NULL, requests_running INTEGER NOT NULL, kv_cache_pct REAL
+      );
+      INSERT INTO samples VALUES (1, 'n1:8888', 'n1', 40, 1, 12);
+      INSERT INTO samples VALUES (1, 'n1:8888', 'n1', 40, 1, 12);
+      INSERT INTO samples VALUES (2, 'n1:8888', 'n1', 44, 1, 12);
+    `);
+    legacy.close();
+
+    const s = new HistoryDb(path, { sampleIntervalMs: 0 });
+    expect(s.samples(0)).toHaveLength(2);
+    // And the migration itself re-runs cleanly, which it has to for a restart.
+    s.close();
+    new HistoryDb(path, { sampleIntervalMs: 0 }).close();
+    rmSync(path, { force: true });
+    rmSync(`${path}-wal`, { force: true });
+    rmSync(`${path}-shm`, { force: true });
+  });
+});
+
 describe("schema migration", () => {
   test("adds new sample columns to a database created before they existed", () => {
     /*

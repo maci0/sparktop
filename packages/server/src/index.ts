@@ -20,7 +20,9 @@ import {
   configPath,
   loadConfig,
   nodesFromEnv,
+  nodeIdentity,
   safeEqual,
+  upsertNodeConfig,
   applyImageSwap,
   containerAction,
   controlEnabled,
@@ -380,11 +382,17 @@ const server = Bun.serve<SocketData, never>({
           return err("Invalid JSON body");
         }
         try {
-          const node = buildNodeConfig(input);
+          /*
+           * A repeated POST for a machine already in the registry updates that
+           * entry rather than adding a second one for the same host. The
+           * lookup and the add share one synchronous block, so two requests
+           * arriving together cannot both decide the node is new.
+           */
+          const { node, created } = upsertNodeConfig(monitor.config.nodes, buildNodeConfig(input));
           monitor.addNode(node);
           await persist();
           broadcastConfig();
-          return json(toPublicNode(node), 201);
+          return json(toPublicNode(node), created ? 201 : 200);
         } catch (e) {
           return err((e as Error).message);
         }
@@ -536,6 +544,11 @@ const server = Bun.serve<SocketData, never>({
             );
             // Preserve the stored secret when the caller did not supply a new one.
             if (!patch.password && existing.passwordEnc) merged.passwordEnc = existing.passwordEnc;
+            // An edit that would point this node at a machine another entry
+            // already watches is refused rather than silently left as two
+            // collectors on one host.
+            const clash = monitor.config.nodes.some((n) => n.id !== id && nodeIdentity(n) === nodeIdentity(merged));
+            if (clash) return err("Another node is already configured for that host, port and user", 409);
             monitor.addNode(merged);
             await persist();
             broadcastConfig();
@@ -613,39 +626,54 @@ const UPDATE_CACHE_TTL_MS = 3_600_000;
  * the cache exists to prevent.
  */
 let updateCache: { fetchedAt: number; data: unknown } | null = null;
+/** The check currently running, so concurrent refreshes share one round of queries. */
+let updateInFlight: Promise<unknown> | null = null;
 
-async function updateState(force: boolean): Promise<unknown> {
+function updateState(force: boolean): Promise<unknown> {
   if (!force && updateCache && performance.now() - updateCache.fetchedAt < UPDATE_CACHE_TTL_MS) {
-    return updateCache.data;
+    return Promise.resolve(updateCache.data);
   }
+  /*
+   * Every check costs a registry query per node, and a refresh is one click
+   * away from being several at once: two dashboards opening together, a
+   * double click, a client retrying. An in-progress check is joined rather
+   * than started again, which is also what stops two refreshes from writing
+   * the cache with two different answers.
+   */
+  if (updateInFlight) return updateInFlight;
 
-  const sparktop = await checkSparktopUpdate();
+  updateInFlight = (async () => {
+    const sparktop = await checkSparktopUpdate();
 
-  // Image checks touch each node, so only ask about running containers, and
-  // only once per distinct image.
-  const images: unknown[] = [];
-  for (const node of latest?.nodes ?? []) {
-    if (node.status !== "online") continue;
-    const collector = monitor.collector(node.id);
-    if (!collector) continue;
-    const seen = new Set<string>();
-    for (const c of node.docker.containers) {
-      if (c.state !== "running" || seen.has(c.image)) continue;
-      seen.add(c.image);
-      try {
-        images.push(await collector.withClient((cl) => checkImageUpdate(cl, node.id, c.name, c.image)));
-      } catch (e) {
-        images.push({
-          nodeId: node.id, container: c.name, image: c.image,
-          localDigest: null, remoteDigest: null, updateAvailable: false, error: (e as Error).message,
-        });
+    // Image checks touch each node, so only ask about running containers, and
+    // only once per distinct image.
+    const images: unknown[] = [];
+    for (const node of latest?.nodes ?? []) {
+      if (node.status !== "online") continue;
+      const collector = monitor.collector(node.id);
+      if (!collector) continue;
+      const seen = new Set<string>();
+      for (const c of node.docker.containers) {
+        if (c.state !== "running" || seen.has(c.image)) continue;
+        seen.add(c.image);
+        try {
+          images.push(await collector.withClient((cl) => checkImageUpdate(cl, node.id, c.name, c.image)));
+        } catch (e) {
+          images.push({
+            nodeId: node.id, container: c.name, image: c.image,
+            localDigest: null, remoteDigest: null, updateAvailable: false, error: (e as Error).message,
+          });
+        }
       }
     }
-  }
 
-  const data = { sparktop, images, checkedAt: Date.now() };
-  updateCache = { fetchedAt: performance.now(), data };
-  return data;
+    const data = { sparktop, images, checkedAt: Date.now() };
+    updateCache = { fetchedAt: performance.now(), data };
+    return data;
+  })().finally(() => {
+    updateInFlight = null;
+  });
+  return updateInFlight;
 }
 
 const shutdown = (): void => {
