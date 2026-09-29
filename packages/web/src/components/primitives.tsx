@@ -260,6 +260,54 @@ export function Badge({
   );
 }
 
+/**
+ * One-of-N picker.
+ *
+ * Theme, density, run window and token window all pick one value from a short
+ * list, so they share one control rather than each view inventing a toggle
+ * strip. `sm` is for a card header, where the default padding would outgrow
+ * the row it sits in.
+ */
+export function SegmentedControl({
+  value,
+  options,
+  onChange,
+  size = "md",
+  ariaLabel,
+}: {
+  value: string;
+  options: readonly (readonly [string, string])[];
+  onChange: (v: string) => void;
+  size?: "sm" | "md";
+  ariaLabel?: string;
+}) {
+  return (
+    <div
+      className={`flex gap-1 rounded-lg bg-surface-2 ${size === "sm" ? "p-0.5" : "p-1"}`}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          aria-pressed={value === v}
+          className={`flex-1 cursor-pointer rounded-md transition-colors ${
+            size === "sm" ? "px-2 py-0.5 text-[11px]" : "px-2 py-1 text-[12px]"
+          } ${
+            value === v
+              ? "bg-accent font-medium text-on-accent"
+              : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Legend entry: a colored swatch plus a text label, so identity is never color alone. */
 export function LegendItem({ colorVar, label, value }: { colorVar: string; label: string; value?: string }) {
   return (

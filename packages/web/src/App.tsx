@@ -20,6 +20,10 @@ export default function App() {
   const { choice, resolved, setChoice } = useTheme();
   const layout = useLayout();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Adding a node is reachable from Settings once the first one exists, so the
+  // onboarding form is a view the operator can come back to rather than a
+  // first-run only screen.
+  const [addingNode, setAddingNode] = useState(false);
 
   const gap = layout.density === "compact" ? "gap-2.5" : "gap-4";
 
@@ -62,8 +66,28 @@ export default function App() {
                 {conn === "open" ? "Waiting for the first snapshot…" : "Connecting to sparktop server…"}
               </p>
             </Card>
-          ) : snapshot.nodes.length === 0 ? (
-            <Setup onAdded={refreshConfig} />
+          ) : snapshot.nodes.length === 0 || addingNode ? (
+            <Setup
+              mode={addingNode ? "add" : "first-run"}
+              onCancel={addingNode ? () => setAddingNode(false) : undefined}
+              onAdded={refreshConfig}
+            />
+          ) : visible.length === 0 ? (
+            <Card>
+              <div className="flex flex-col items-center gap-3 py-10 text-center">
+                <p className="max-w-[46ch] text-[13px] leading-relaxed text-ink-secondary">
+                  Every section is hidden, so there is nothing to show. Show them again to bring the
+                  dashboard back.
+                </p>
+                <button
+                  onClick={layout.reset}
+                  className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-on-accent"
+                  style={{ background: "var(--accent)" }}
+                >
+                  Show all sections
+                </button>
+              </div>
+            </Card>
           ) : (
             <>
               {visible.map((id) => (
@@ -94,6 +118,10 @@ export default function App() {
           snap={snapshot}
           nodes={nodeConfigs}
           intervals={intervals}
+          onAddNode={() => {
+            setSettingsOpen(false);
+            setAddingNode(true);
+          }}
         />
       </div>
     </DensityContext.Provider>

@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fmtDuration } from "@sparktop/core";
-import { Badge, Card, Stat } from "./primitives";
+import { Badge, Card, SegmentedControl, Stat } from "./primitives";
 
 interface RunRecord {
   id: number;
@@ -98,21 +98,13 @@ export function RunsView() {
               {(data.stats.sizeBytes / 1024 / 1024).toFixed(1)} MB
             </span>
           )}
-          <div className="flex gap-1 rounded-lg bg-surface-2 p-0.5">
-            {WINDOWS.map((w) => (
-              <button
-                key={w.days}
-                onClick={() => setDays(w.days)}
-                className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] transition-colors ${
-                  days === w.days
-                    ? "bg-[color:var(--accent)] font-medium text-white"
-                    : "text-ink-secondary hover:bg-surface-hover"
-                }`}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            ariaLabel="History window"
+            value={String(days)}
+            options={WINDOWS.map((w) => [String(w.days), w.label] as const)}
+            onChange={(v) => setDays(Number(v))}
+          />
         </div>
       }
       bodyClass="p-0"

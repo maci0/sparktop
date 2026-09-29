@@ -345,7 +345,10 @@ describe("schema migration", () => {
     expect(old!.promptComputedTokensPerSec).toBeNull();
     store.close();
     rmSync(path, { force: true });
-  });
+    // Real file I/O: creating and reopening a database costs whatever the
+    // disk's fsync latency is, which on a slow or nearly full filesystem runs
+    // past the 5s default. The assertions, not the storage, are the point.
+  }, 30_000);
 
   test("records input rates alongside output", () => {
     const s = db();

@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import type { ClusterSnapshot, PublicNodeConfig } from "@sparktop/core";
 import { SECTIONS, type useLayout } from "../lib/useLayout";
+import { SegmentedControl } from "./primitives";
 import { UpdatePanel } from "./RunsView";
 import type { ThemeChoice } from "../lib/theme";
 
@@ -17,9 +18,10 @@ interface Props {
   snap: ClusterSnapshot | null;
   nodes: PublicNodeConfig[];
   intervals: { fast: number; slow: number };
+  onAddNode: () => void;
 }
 
-export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, intervals }: Props) {
+export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, intervals, onAddNode }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Escape closes, and focus moves into the panel so keyboard users are not
@@ -159,8 +161,15 @@ export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, i
               })}
               {!nodes.length && <p className="text-[12px] text-ink-muted">No nodes configured.</p>}
             </ul>
+            <button
+              onClick={onAddNode}
+              className="mt-2 cursor-pointer rounded-md px-2.5 py-1 text-[12px] font-medium text-on-accent transition-opacity hover:opacity-90"
+              style={{ background: "var(--accent)" }}
+            >
+              Add node
+            </button>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
-              Nodes are managed through the API or <code className="rounded bg-surface-2 px-1">config/nodes.json</code>;
+              Nodes are also declared through the API or <code className="rounded bg-surface-2 px-1">config/nodes.json</code>;
               changes apply without restarting.
             </p>
           </Group>
@@ -198,35 +207,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div className="mb-3">
       <div className="mb-1 text-[12px] text-ink-secondary">{label}</div>
       {children}
-    </div>
-  );
-}
-
-function SegmentedControl({
-  value,
-  options,
-  onChange,
-}: {
-  value: string;
-  options: [string, string][];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex gap-1 rounded-lg bg-surface-2 p-1">
-      {options.map(([v, label]) => (
-        <button
-          key={v}
-          onClick={() => onChange(v)}
-          aria-pressed={value === v}
-          className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[12px] transition-colors ${
-            value === v
-              ? "bg-[color:var(--accent)] font-medium text-white"
-              : "text-ink-secondary hover:bg-surface-hover"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
     </div>
   );
 }

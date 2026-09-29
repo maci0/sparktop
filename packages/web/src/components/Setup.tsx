@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { Card } from "./primitives";
+import { Card, SegmentedControl } from "./primitives";
 
 interface TestResult {
   ok: boolean;
@@ -45,7 +45,16 @@ const blank = (): Draft => ({
   password: "",
 });
 
-export function Setup({ onAdded }: { onAdded: () => void }) {
+export function Setup({
+  mode = "first-run",
+  onCancel,
+  onAdded,
+}: {
+  /** "add" is reached from Settings once at least one node is connected. */
+  mode?: "first-run" | "add";
+  onCancel?: () => void;
+  onAdded: () => void;
+}) {
   const [draft, setDraft] = useState<Draft>(blank);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,12 +126,27 @@ export function Setup({ onAdded }: { onAdded: () => void }) {
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-4 py-6">
       <div className="text-center">
+        {mode === "add" && (
+          <button
+            onClick={onCancel}
+            className="mb-3 cursor-pointer rounded-md border border-edge bg-surface-2 px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+          >
+            ← Back to dashboard
+          </button>
+        )}
         <h1 className="text-[22px] font-bold tracking-tight text-ink">
-          Welcome to spark<span style={{ color: "var(--accent)" }}>top</span>
+          {mode === "add" ? (
+            "Add a node"
+          ) : (
+            <>
+              Welcome to spark<span style={{ color: "var(--accent)" }}>top</span>
+            </>
+          )}
         </h1>
         <p className="mx-auto mt-1 max-w-[52ch] text-[13px] leading-relaxed text-ink-secondary">
-          Add each DGX Spark you want to watch. sparktop connects over SSH and reads everything as an
-          ordinary user — nothing is installed on the nodes.
+          {mode === "add"
+            ? "sparktop connects over SSH and reads everything as an ordinary user — nothing is installed on the node."
+            : "Add each DGX Spark you want to watch. sparktop connects over SSH and reads everything as an ordinary user — nothing is installed on the nodes."}
         </p>
       </div>
 
@@ -139,8 +163,8 @@ export function Setup({ onAdded }: { onAdded: () => void }) {
             ✓
           </span>
           <span className="text-ink-secondary">
-            Added <span className="font-medium text-ink">{added.join(", ")}</span>. Add another below, or just
-            start using the dashboard.
+            Added <span className="font-medium text-ink">{added.join(", ")}</span>.{" "}
+            {mode === "add" ? "Add another below, or go back to the dashboard." : "Add another below, or just start using the dashboard."}
           </span>
         </div>
       )}
@@ -168,28 +192,15 @@ export function Setup({ onAdded }: { onAdded: () => void }) {
 
         <fieldset className="mt-4">
           <legend className="mb-1.5 text-[12px] text-ink-secondary">Authentication</legend>
-          <div className="flex gap-1 rounded-lg bg-surface-2 p-1">
-            {(
-              [
-                ["key", "SSH key (recommended)"],
-                ["password", "Password"],
-              ] as [Auth, string][]
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => set("auth", v)}
-                aria-pressed={draft.auth === v}
-                className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[12px] transition-colors ${
-                  draft.auth === v
-                    ? "bg-[color:var(--accent)] font-medium text-white"
-                    : "text-ink-secondary hover:bg-surface-hover"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="Authentication"
+            value={draft.auth}
+            options={[
+              ["key", "SSH key (recommended)"],
+              ["password", "Password"],
+            ]}
+            onChange={(v) => set("auth", v as Auth)}
+          />
 
           {draft.auth === "key" ? (
             <div className="mt-3">
@@ -226,7 +237,7 @@ export function Setup({ onAdded }: { onAdded: () => void }) {
             onClick={save}
             disabled={!canSubmit || saving || !result?.ok}
             title={result?.ok ? undefined : "Test the connection first"}
-            className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+            className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-on-accent transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             style={{ background: "var(--accent)" }}
           >
             {saving ? "Adding…" : "Add node"}

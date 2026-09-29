@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { HistoryPayload, InferenceEndpoint, NodeSnapshot } from "@sparktop/core";
-import { Badge, Card, LegendItem, Meter, Stat, utilTone } from "./primitives";
+import { Badge, Card, LegendItem, Meter, SegmentedControl, Stat, utilTone } from "./primitives";
 import { TimeChart, type ChartSeries } from "./TimeChart";
 
 interface Props {
@@ -346,23 +346,13 @@ function TokenHistoryCard({
               <LegendItem key={s.label} colorVar={s.colorVar} label={s.label} />
             ))}
           </div>
-          <div className="flex gap-1">
-            {RANGES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setRange(r.key)}
-                aria-pressed={range === r.key}
-                className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] transition-colors ${
-                  range === r.key
-                    ? "bg-accent font-semibold text-[color:var(--on-accent,#08120a)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Token window"
+            value={range}
+            options={RANGES.map((r) => [r.key, r.label] as const)}
+            onChange={(v) => setRange(v as (typeof RANGES)[number]["key"])}
+          />
         </div>
       }
     >

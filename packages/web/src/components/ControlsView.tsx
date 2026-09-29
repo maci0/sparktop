@@ -91,6 +91,13 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
   async function confirm() {
     if (!pending) return;
     setBusy(true);
+    // The log entry names the action it refers to: several nodes and
+    // containers share one list, so a bare "Done." says nothing about which
+    // command was the one that ran.
+    const what =
+      pending.kind === "action"
+        ? `${pending.action[0]!.toUpperCase()}${pending.action.slice(1)} ${pending.container}`
+        : `Swap ${pending.plan.container} to ${pending.plan.toImage}`;
     try {
       const url =
         pending.kind === "action"
@@ -107,9 +114,10 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
       });
       const d = (await r.json()) as { ok?: boolean; applied?: boolean; error?: string; stderr?: string };
       const ok = d.ok ?? d.applied ?? false;
-      note(ok, d.error ?? d.stderr ?? (ok ? "Done." : "Failed."));
+      const detail = d.error ?? d.stderr;
+      note(ok, detail ? `${what} — ${detail}` : ok ? `${what} — done.` : `${what} — failed.`);
     } catch (e) {
-      note(false, (e as Error).message);
+      note(false, `${what} — ${(e as Error).message}`);
     } finally {
       setBusy(false);
       setPending(null);
@@ -342,7 +350,7 @@ function ImagePicker({
         <button
           onClick={onSwap}
           disabled={!value}
-          className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-40"
           style={{ background: "var(--accent)" }}
         >
           Plan swap
@@ -407,9 +415,20 @@ function ConfirmDialog({
     ? `Change ${pending.plan.container} to ${pending.plan.toImage}`
     : `${pending.action[0]!.toUpperCase()}${pending.action.slice(1)} ${pending.container}`;
 
+  // Escape backs out, matching the settings panel. While the command is
+  // running the dialog stays put: closing it would leave the operator unsure
+  // whether the action was sent.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onCancel();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onCancel]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/45" onClick={onCancel} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/45" onClick={busy ? undefined : onCancel} aria-hidden="true" />
       <div className="relative max-h-[85vh] w-full max-w-[620px] overflow-y-auto rounded-xl border border-edge bg-surface-1 p-4 shadow-2xl">
         <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
         <p className="mt-1 text-[12px] text-ink-secondary">
@@ -445,7 +464,8 @@ function ConfirmDialog({
         <div className="mt-4 flex justify-end gap-2">
           <button
             onClick={onCancel}
-            className="cursor-pointer rounded-md border border-edge bg-surface-2 px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+            disabled={busy}
+            className="cursor-pointer rounded-md border border-edge bg-surface-2 px-3 py-1.5 text-[12px] text-ink-secondary enabled:hover:bg-surface-hover enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
           >
             Cancel
           </button>

@@ -52,6 +52,7 @@
 
   --accent: #5c8f00;
   --accent-strong: #4f7c00;
+  --on-accent: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -82,6 +83,7 @@
 
     --accent: #76b900;
     --accent-strong: #8fd400;
+    --on-accent: #0a1206;
   }
 }
 
@@ -112,6 +114,7 @@
 
   --accent: #76b900;
   --accent-strong: #8fd400;
+  --on-accent: #0a1206;
 }
 
 /* Expose tokens to Tailwind so utilities like bg-surface-1 exist. */
@@ -132,6 +135,7 @@
   --color-critical: var(--status-critical);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
