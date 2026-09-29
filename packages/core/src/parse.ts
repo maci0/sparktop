@@ -8,7 +8,7 @@
  */
 
 import { sanitizeModelId } from "./inference.ts";
-import { RS, US, type DiscoveredEndpoint } from "./probe.ts";
+import { RS, US, type DiscoveredEndpoint } from "./framing.ts";
 import type {
   DiskMetrics,
   DockerContainer,

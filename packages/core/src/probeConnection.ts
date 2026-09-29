@@ -9,7 +9,7 @@
 
 import { readFile } from "node:fs/promises";
 import { Client, type ConnectConfig } from "ssh2";
-import { RS } from "./probe.ts";
+import { RS } from "./framing.ts";
 import { streamDecoder } from "./decode.ts";
 import { hostKeyVerifier } from "./hostKeys.ts";
 import { splitSections } from "./parse.ts";

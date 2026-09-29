@@ -23,10 +23,7 @@
  *    fast tier.
  */
 
-/** ASCII record separator. Delimits sections in probe output. */
-export const RS = "\x1e";
-/** ASCII unit separator. Delimits fields within a line. */
-export const US = "\x1f";
+import { RS, US, type DiscoveredEndpoint } from "./framing.ts";
 
 /**
  * Fabric sysfs paths to read, spelled out one counter at a time.
@@ -170,19 +167,6 @@ S cte
 # rather than attributed to whichever end of the window it started from.
 date +%s%3N
 `;
-
-/** An inference server found by the slow tier's discovery pass. */
-export interface DiscoveredEndpoint {
-  port: number;
-  /** How it answered: Prometheus metrics, Ollama's JSON API, or OpenAI-only. */
-  kind: "metrics" | "ollama" | "openai";
-  /**
-   * Model name learned at discovery, for engines whose metrics do not label it.
-   * llama.cpp is the case that needs this; vLLM and SGLang carry it on every
-   * sample and do not.
-   */
-  model?: string;
-}
 
 /**
  * Fast probe, with a scrape appended for each known inference endpoint.

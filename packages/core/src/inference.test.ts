@@ -19,7 +19,7 @@ import {
   sanitizeModelId,
 } from "./inference.ts";
 import { parseDiscoveredEndpoints, parseInferenceScrapes } from "./parse.ts";
-import { US } from "./probe.ts";
+import { US } from "./framing.ts";
 
 const VLLM = `# HELP vllm:num_requests_running Number running
 # TYPE vllm:num_requests_running gauge

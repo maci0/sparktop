@@ -20,7 +20,7 @@ import { join } from "node:path";
 import type { ConnectConfig } from "ssh2";
 import { ManualClock } from "./clock.ts";
 import { ClusterMonitor } from "./cluster.ts";
-import { RS, US } from "./probe.ts";
+import { RS, US } from "./framing.ts";
 import type { NodeSession, NodeTransport } from "./transport.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
 import type { AppConfig, NodeConfig } from "./types.ts";
@@ -140,7 +140,14 @@ class FakeNode {
 
 class FakeTransport implements NodeTransport {
   private closed = false;
-  /** Resolves when the collector asks for a connection, past the real key read. */
+  /**
+   * Resolves once the collector has asked this transport for a session.
+   *
+   * Reaching the transport means the real key read is done, so nothing outside
+   * simulated time is still outstanding. A run waits for this before it starts
+   * advancing the clock: advancing first races the real filesystem, and a run
+   * that loses that race never sees its first poll inside the run at all.
+   */
   readonly connected: Promise<void>;
   private markConnected!: () => void;
 

@@ -1,6 +1,7 @@
 export * from "./variants.ts";
 export * from "./inference.ts";
 export * from "./types.ts";
+export * from "./framing.ts";
 export * from "./probe.ts";
 export * from "./parse.ts";
 export * from "./clock.ts";

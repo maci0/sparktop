@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { RS, US } from "./probe.ts";
+import { RS, US } from "./framing.ts";
 import {
   applyDockerEnv,
   applyGpuProcDetail,
