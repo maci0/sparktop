@@ -140,15 +140,23 @@ class FakeNode {
 
 class FakeTransport implements NodeTransport {
   private closed = false;
+  /** Resolves when the collector asks for a connection, past the real key read. */
+  readonly connected: Promise<void>;
+  private markConnected!: () => void;
 
   constructor(
     private readonly clock: ManualClock,
     private readonly node: FakeNode,
     /** Simulated delay before the session reports ready. */
     private readonly readyMs: number
-  ) {}
+  ) {
+    this.connected = new Promise((resolve) => {
+      this.markConnected = resolve;
+    });
+  }
 
   connect(_auth: ConnectConfig): NodeSession {
+    this.markConnected();
     const listeners: Record<string, ((...args: never[]) => void)[]> = {};
     // A connection is not ready the instant it is built, exactly like a
     // socket: readiness arrives later, in simulated time, and after the
@@ -205,7 +213,7 @@ async function run(seed: number, steps: number, failAt: number[] = []): Promise<
     { id: "b", host: "spark-b.local", label: "spark-b", ibdev: "rocep1s0f2", netdev: "enp1s0f2np1", addr: "10.100.232.2/24" },
   ];
   // One transport per node, and each one is wired to its own script.
-  const transports = new Map<string, NodeTransport>();
+  const transports = new Map<string, FakeTransport>();
   for (const n of nodes) {
     /*
      * A distinct ready delay per node, so the order the collector learns about
@@ -238,7 +246,17 @@ async function run(seed: number, steps: number, failAt: number[] = []): Promise<
   monitor.on("snapshot", (s) => emitted.push(JSON.stringify(s)));
 
   monitor.start();
-  for (let i = 0; i < steps; i++) await clock.advance(1000);
+  // Auth material is read off disk before the transport is involved, and that
+  // read is real I/O rather than simulated time. Drain it first, so a busy
+  // machine cannot let a whole run finish before the first connect and replay
+  // as an empty list.
+  await Promise.all([...transports.values()].map((t) => t.connected));
+  for (let i = 0; i < steps; i++) {
+    await clock.advance(1000);
+    // A reconnect further into the run repeats that real read, so each step
+    // hands the event loop a turn as well.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
   monitor.stop();
   return emitted;
 }

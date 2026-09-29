@@ -13,7 +13,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Client } from "ssh2";
+import type { Client, ConnectConfig } from "ssh2";
 import { NodeCollector, readPrivateKey } from "./node.ts";
 import { systemClock } from "./clock.ts";
 import type { NodeConfig, NodeStatus } from "./types.ts";

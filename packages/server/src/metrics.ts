@@ -35,6 +35,10 @@ interface Labelled {
   key: string;
 }
 
+interface Counter extends Labelled {
+  count: number;
+}
+
 interface Duration {
   key: string;
   hist: Histogram;

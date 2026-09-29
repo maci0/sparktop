@@ -97,6 +97,17 @@ export function assertImage(ref: string): string {
   return ref;
 }
 
+/**
+ * A failure that says what was running.
+ *
+ * A dropped connection names a socket, not which of a node's control commands
+ * failed, and the command is the only part of the message that identifies the
+ * action. The original error is the cause, so nothing is lost by prefixing it.
+ */
+function commandError(err: Error, command: string): Error {
+  return new Error(`Command failed: ${command}: ${err.message}`, { cause: err });
+}
+
 /** Run a command over an existing SSH connection, capturing its exit status. */
 export function run(client: Client, command: string, timeoutMs = 120_000): Promise<ControlResult> {
   return new Promise((resolve, reject) => {
@@ -124,7 +135,7 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
       timeoutMs
     );
     client.exec(command, (err, stream) => {
-      if (err) return settle(() => reject(err));
+      if (err) return settle(() => reject(commandError(err, command)));
       channel = stream;
       const outDecoder = streamDecoder();
       const errDecoder = streamDecoder();
@@ -144,7 +155,8 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
        * rejection.
        */
       stream.on("error", (e: Error) => {
-        settle(() => reject(new Error(`${command} failed: ${e.message}`, { cause: e })));
+        channel?.close();
+        settle(() => reject(commandError(e, command)));
       });
       stream.on("close", () => {
         settle(() => {
