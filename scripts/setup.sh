@@ -152,14 +152,20 @@ for n in "${NODES[@]}"; do
     continue
   fi
   if command -v ssh-copy-id >/dev/null 2>&1; then
-    ssh-copy-id -i "$KEY.pub" -o StrictHostKeyChecking=accept-new "$n" >/dev/null 2>&1 \
-      && ok "$n authorised" \
-      || warn "$n could not be set up automatically — run: ssh-copy-id -i $KEY.pub $n"
+    if ssh-copy-id -i "$KEY.pub" -o StrictHostKeyChecking=accept-new "$n" >/dev/null 2>&1; then
+      ok "$n authorised"
+    else
+      warn "$n could not be set up automatically — run: ssh-copy-id -i $KEY.pub $n"
+    fi
   else
     # Busybox and macOS installs sometimes lack ssh-copy-id.
-    ssh -o StrictHostKeyChecking=accept-new "$n" \
+    if ssh -o StrictHostKeyChecking=accept-new "$n" \
       "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" \
-      < "$KEY.pub" && ok "$n authorised" || warn "$n could not be set up automatically"
+      < "$KEY.pub"; then
+      ok "$n authorised"
+    else
+      warn "$n could not be set up automatically"
+    fi
   fi
 done
 

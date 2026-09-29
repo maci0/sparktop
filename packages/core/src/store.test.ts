@@ -315,6 +315,10 @@ describe("recording twice", () => {
 });
 
 describe("schema migration", () => {
+  // The only test in the suite that runs against a real file rather than
+  // :memory:, so it pays for SQLite's fsync on every statement. On a slow or
+  // fragmented disk that is seconds, not milliseconds, and the 5s default would
+  // fail a test whose behaviour is fine. The assertions are unchanged.
   test("adds new sample columns to a database created before they existed", () => {
     /*
      * The failure this guards against: `CREATE TABLE IF NOT EXISTS` is a no-op

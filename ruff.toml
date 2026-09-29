@@ -1,0 +1,29 @@
+# Ruff config for scripts/. The rule set is deliberately broad: these scripts
+# run against a live cluster, so silent wrong answers cost more than a noisy
+# first pass.
+target-version = "py311"
+line-length = 88
+
+[lint]
+select = ["ALL"]
+ignore = [
+    # Type annotations are on the short list for this one-shot asset script.
+    "ANN",
+    # Docstrings restate what the module and function names already say.
+    "D",
+    # print is the output of a command-line tool.
+    "T201",
+    # No per-file copyright headers in this repository.
+    "CPY001",
+    # Trailing commas are left to the formatter, not the linter.
+    "COM812",
+    # Single-line bodies are allowed where the call fits on one line.
+    "ISC001",
+    # Raise a plain exception and let the traceback speak for itself.
+    "EM101",
+    "EM102",
+    # Long messages inside the raise are allowed.
+    "TRY003",
+    # Entry points print results rather than asserting on them.
+    "S101",
+]

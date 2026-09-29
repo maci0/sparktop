@@ -5,13 +5,45 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Re-scan dependencies weekly: advisories appear for code that has not changed.
+    # Re-scan dependencies weekly: advisories appear for unchanged code.
     - cron: "0 6 * * 1"
 
 permissions:
   contents: read
 
 jobs:
+  # The TypeScript/TSX tree is gated by `bun run typecheck` in the test job.
+  # The shell, Python and YAML around it are not compiled by anything, so they
+  # are linted here instead of being trusted. Pinned to the versions used to
+  # verify these configs locally, so a green local run means a green CI run.
+  lint:
+    name: Lint shell, Python, YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.7"
+
+      - name: Shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y shellcheck
+          shellcheck --version
+          shellcheck scripts/*.sh
+
+      - name: Ruff (lint and format check)
+        run: |
+          uv tool install --from ruff==0.16.4 ruff
+          ruff check scripts/
+          ruff format --check scripts/
+
+      - name: Yamllint
+        run: |
+          uv tool install --from yamllint==1.38.0 yamllint
+          yamllint .github/workflows/ docker-compose.yml
+
   test:
     name: Typecheck, test, build (bun ${{ matrix.bun }})
     runs-on: ubuntu-latest

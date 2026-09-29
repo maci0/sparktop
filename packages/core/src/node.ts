@@ -326,7 +326,10 @@ export class NodeCollector extends EventEmitter {
     this.client = client;
 
     client.on("ready", () => {
-      if (this.stopped) return client.end();
+      if (this.stopped) {
+        client.end();
+        return;
+      }
       this.reconnectAttempt = 0;
       this.setStatus("online", null);
       void this.pollSlow();

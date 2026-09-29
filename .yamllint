@@ -1,0 +1,13 @@
+extends: default
+
+rules:
+  # GitHub Actions reads these files as YAML 1.2 and writes them without a
+  # document-start marker; requiring one only adds a byte nobody else has.
+  document-start: disable
+  # `on:` is a YAML 1.1 boolean, so the default truthy check rejects the key
+  # every workflow uses. `on` stays allowed alongside the two real booleans.
+  truthy:
+    allowed-values: ["true", "false", "on"]
+  line-length:
+    max: 88
+    allow-non-breakable-words: true

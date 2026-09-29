@@ -46,6 +46,8 @@ RIGHT_COLUMN = ["msi", "gigabyte", "acer", "asus"]
 BACKGROUND_TOLERANCE = 34
 # Pixels within this of full transparency are dropped when trimming.
 TRIM_ALPHA_FLOOR = 8
+# How many unrecognised filenames to name before counting the rest.
+UNMATCHED_SAMPLE = 5
 
 
 def sample_background(img: Image.Image) -> tuple[int, int, int]:
@@ -70,7 +72,9 @@ def sample_background(img: Image.Image) -> tuple[int, int, int]:
     return tuple(channels)  # type: ignore[return-value]
 
 
-def knock_out_background(img: Image.Image, tolerance: int = BACKGROUND_TOLERANCE) -> Image.Image:
+def knock_out_background(
+    img: Image.Image, tolerance: int = BACKGROUND_TOLERANCE
+) -> Image.Image:
     """
     Make the backdrop transparent using a flood fill from the edges.
 
@@ -89,7 +93,11 @@ def knock_out_background(img: Image.Image, tolerance: int = BACKGROUND_TOLERANCE
         r, g, b, a = px[x, y]
         if a == 0:
             return True
-        return abs(r - br) <= tolerance and abs(g - bg) <= tolerance and abs(b - bb) <= tolerance
+        return (
+            abs(r - br) <= tolerance
+            and abs(g - bg) <= tolerance
+            and abs(b - bb) <= tolerance
+        )
 
     # Iterative flood fill; recursion would blow the stack on a large image.
     stack: list[tuple[int, int]] = []
@@ -182,7 +190,9 @@ def already_transparent(img: Image.Image) -> bool:
     return all(img.getpixel(c)[3] < TRIM_ALPHA_FLOOR for c in corners)
 
 
-def process_one(img: Image.Image, name: str, out_dir: Path, width: int, tolerance: int) -> None:
+def process_one(
+    img: Image.Image, name: str, out_dir: Path, width: int, tolerance: int
+) -> None:
     """Knock out the background if needed, then trim, downscale and write."""
     if already_transparent(img):
         cut = trim(img)
@@ -203,7 +213,11 @@ def run_singles(src_dir: Path, out_dir: Path, width: int, tolerance: int) -> int
     Files are matched by variant id anywhere in the filename, so
     `asus.png`, `2-asus.jpg` and `spark-asus-front.webp` all work.
     """
-    candidates = [p for p in sorted(src_dir.iterdir()) if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}]
+    candidates = [
+        p
+        for p in sorted(src_dir.iterdir())
+        if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+    ]
     if not candidates:
         print(f"No images found in {src_dir}")
         return 1
@@ -211,7 +225,9 @@ def run_singles(src_dir: Path, out_dir: Path, width: int, tolerance: int) -> int
     # A file named exactly for its variant beats one that merely mentions it.
     # Without this, alphabetical order lets `nvidia-poster.png` claim the slot
     # before `nvidia.png` is even reached.
-    candidates.sort(key=lambda p: (0 if p.stem.lower() in ALL_IDS else 1, p.name.lower()))
+    candidates.sort(
+        key=lambda p: (0 if p.stem.lower() in ALL_IDS else 1, p.name.lower())
+    )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     written = 0
@@ -236,10 +252,10 @@ def run_singles(src_dir: Path, out_dir: Path, width: int, tolerance: int) -> int
         # summarise. Filenames are sanitised because the Windows console is
         # cp1252 and arbitrary downloads carry characters it cannot encode.
         print(f"\nIgnored {len(unmatched)} file(s) whose name contains no variant id.")
-        for p in unmatched[:5]:
+        for p in unmatched[:UNMATCHED_SAMPLE]:
             print(f"  {safe(p.name)}")
-        if len(unmatched) > 5:
-            print(f"  ... and {len(unmatched) - 5} more")
+        if len(unmatched) > UNMATCHED_SAMPLE:
+            print(f"  ... and {len(unmatched) - UNMATCHED_SAMPLE} more")
         missing = [v for v in ALL_IDS if not (out_dir / f"{v}.webp").exists()]
         if missing:
             print(f"  Still missing: {', '.join(missing)}")
@@ -249,24 +265,92 @@ def run_singles(src_dir: Path, out_dir: Path, width: int, tolerance: int) -> int
     return 0 if written else 1
 
 
+def run_composite(args: argparse.Namespace) -> int:
+    """Split one composite grid image into its per-variant tiles."""
+    src = Image.open(args.source).convert("RGBA")
+    cols = 2
+    tile_w = src.width // cols
+    tile_h = src.height // args.rows
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    names = [
+        (
+            LEFT_COLUMN[r] if r < len(LEFT_COLUMN) else None,
+            RIGHT_COLUMN[r] if r < len(RIGHT_COLUMN) else None,
+        )
+        for r in range(args.rows)
+    ]
+
+    written = 0
+    for row, (left_name, right_name) in enumerate(names):
+        for col, name in enumerate((left_name, right_name)):
+            if not name:
+                continue
+            tile = src.crop(
+                (col * tile_w, row * tile_h, (col + 1) * tile_w, (row + 1) * tile_h)
+            )
+            if args.debug:
+                tile.save(args.out / f"{name}.raw.png")
+
+            cut = trim(knock_out_background(tile, args.tolerance))
+            # Downscale to icon size; the UI never renders these large.
+            if cut.width > args.width:
+                ratio = args.width / cut.width
+                cut = cut.resize(
+                    (args.width, max(1, round(cut.height * ratio))), Image.LANCZOS
+                )
+
+            dest = args.out / f"{name}.webp"
+            cut.save(dest, "WEBP", quality=90, method=6)
+            shown = dest
+            if dest.is_relative_to(Path.cwd()):
+                shown = dest.relative_to(Path.cwd())
+            print(f"  {name:9s} {cut.width}x{cut.height}  ->  {shown}")
+            written += 1
+
+    print(f"\nWrote {written} variant images to {args.out}")
+    print("Rebuild the web UI to pick them up:  bun run build:web")
+    return 0
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("source", type=Path, nargs="?", help="Composite line-up image")
     ap.add_argument(
         "--singles",
         type=Path,
-        help="Directory of already-separated per-variant images, named after the variant id",
+        help=(
+            "Directory of already-separated per-variant images, "
+            "named after the variant id"
+        ),
     )
     ap.add_argument(
         "--out",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "packages" / "web" / "public" / "variants",
+        default=Path(__file__).resolve().parent.parent
+        / "packages"
+        / "web"
+        / "public"
+        / "variants",
         help="Output directory (default: packages/web/public/variants)",
     )
-    ap.add_argument("--rows", type=int, default=4, help="Rows in the composite (default 4)")
-    ap.add_argument("--width", type=int, default=320, help="Output width in px (default 320)")
-    ap.add_argument("--tolerance", type=int, default=BACKGROUND_TOLERANCE, help="Background match tolerance")
-    ap.add_argument("--debug", action="store_true", help="Also write untouched tiles for inspection")
+    ap.add_argument(
+        "--rows", type=int, default=4, help="Rows in the composite (default 4)"
+    )
+    ap.add_argument(
+        "--width", type=int, default=320, help="Output width in px (default 320)"
+    )
+    ap.add_argument(
+        "--tolerance",
+        type=int,
+        default=BACKGROUND_TOLERANCE,
+        help="Background match tolerance",
+    )
+    ap.add_argument(
+        "--debug", action="store_true", help="Also write untouched tiles for inspection"
+    )
     args = ap.parse_args()
 
     if args.singles:
@@ -281,40 +365,7 @@ def main() -> int:
         print(f"No such file: {args.source}")
         return 1
 
-    src = Image.open(args.source).convert("RGBA")
-    cols = 2
-    tile_w = src.width // cols
-    tile_h = src.height // args.rows
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    names = [
-        (LEFT_COLUMN[r] if r < len(LEFT_COLUMN) else None, RIGHT_COLUMN[r] if r < len(RIGHT_COLUMN) else None)
-        for r in range(args.rows)
-    ]
-
-    written = 0
-    for row, (left_name, right_name) in enumerate(names):
-        for col, name in enumerate((left_name, right_name)):
-            if not name:
-                continue
-            tile = src.crop((col * tile_w, row * tile_h, (col + 1) * tile_w, (row + 1) * tile_h))
-            if args.debug:
-                tile.save(args.out / f"{name}.raw.png")
-
-            cut = trim(knock_out_background(tile, args.tolerance))
-            # Downscale to icon size; the UI never renders these large.
-            if cut.width > args.width:
-                ratio = args.width / cut.width
-                cut = cut.resize((args.width, max(1, round(cut.height * ratio))), Image.LANCZOS)
-
-            dest = args.out / f"{name}.webp"
-            cut.save(dest, "WEBP", quality=90, method=6)
-            print(f"  {name:9s} {cut.width}x{cut.height}  ->  {dest.relative_to(Path.cwd()) if dest.is_relative_to(Path.cwd()) else dest}")
-            written += 1
-
-    print(f"\nWrote {written} variant images to {args.out}")
-    print("Rebuild the web UI to pick them up:  bun run build:web")
-    return 0
+    return run_composite(args)
 
 
 if __name__ == "__main__":

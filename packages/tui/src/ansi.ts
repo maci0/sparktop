@@ -90,7 +90,6 @@ export function tempTone(c: number | null): (s: string) => string {
 }
 
 /** Length of a string with ANSI escapes removed, for layout maths. */
-// eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 export const visibleLength = (s: string): number => s.replace(ANSI_RE, "").length;
 

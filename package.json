@@ -24,6 +24,10 @@
     "tui": "bun run --cwd packages/tui start",
     "start": "bun run --cwd packages/server start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "bun run lint:sh && bun run lint:py && bun run lint:yaml",
+    "lint:sh": "shellcheck scripts/*.sh",
+    "lint:py": "ruff check scripts/ && ruff format --check scripts/",
+    "lint:yaml": "yamllint .github/workflows/ docker-compose.yml",
     "test": "bun test",
     "scan": "bun run scan:osv",
     "scan:osv": "osv-scanner scan source -r ."

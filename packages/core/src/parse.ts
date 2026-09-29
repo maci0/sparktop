@@ -9,7 +9,6 @@
 
 import { RS, US } from "./probe.ts";
 import type {
-  CpuMetrics,
   DiskMetrics,
   DockerContainer,
   DistributedHints,

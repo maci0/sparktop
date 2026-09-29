@@ -655,6 +655,7 @@ bun run dev        # server with reload on :5757
 bun run dev:web    # Vite dev server on :5173, proxying to the above
 bun test           # unit tests
 bun run typecheck
+bun run lint       # shellcheck, ruff, yamllint (needs those three on PATH)
 bun run scan       # OSV dependency scan
 ```
 
@@ -673,8 +674,14 @@ The dependency tree is deliberately small: `ssh2` is the only runtime dependency
 Issues and pull requests are welcome. Before opening a PR:
 
 ```bash
-bun run typecheck && bun test && bun run scan
+bun run typecheck && bun test && bun run lint && bun run scan
 ```
+
+The same four runs are what CI gates on, so a green local run is a green PR.
+`bun run lint` covers what the TypeScript compiler never sees: `shellcheck` on
+`scripts/*.sh`, `ruff` (lint plus format check) on `scripts/*.py`, and
+`yamllint` on the workflows and compose file. Their configs are `ruff.toml` and
+`.yamllint` at the repository root.
 
 If you are adding a metric, put the parsing in `packages/core/src/parse.ts` with
 a test built from real probe output — the existing tests use values captured
