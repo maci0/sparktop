@@ -169,7 +169,19 @@ if (serverUrl) {
     ws?.close();
   };
 } else {
-  const cfg: AppConfig = await loadConfig(opts.config ?? configPath());
+  /*
+   * A config that cannot be read or does not validate is reported the way the
+   * server reports it: one line naming the reason, exit 1. An unhandled
+   * rejection here would print a stack trace with no indication that the file
+   * named on the command line was the problem.
+   */
+  let cfg: AppConfig;
+  try {
+    cfg = await loadConfig(opts.config ?? configPath());
+  } catch (e) {
+    console.error(`sparktop: ${(e as Error).message}`);
+    process.exit(1);
+  }
   const envNodes = nodesFromEnv();
   if (envNodes.length) {
     const seen = new Set(envNodes.map((n) => `${n.username}@${n.host}:${n.port}`));

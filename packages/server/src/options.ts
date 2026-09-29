@@ -46,7 +46,19 @@ Environment:
                            disable it (default: ./data/sparktop.db)
   SPARKTOP_RETENTION_DAYS  days of history to keep (default ${DEFAULT_RETENTION_DAYS})
   SPARKTOP_SAMPLE_MS       downsampling interval for stored history, in ms
-                           (default ${DEFAULT_SAMPLE_INTERVAL_MS})`;
+                           (default ${DEFAULT_SAMPLE_INTERVAL_MS})
+  SPARKTOP_LOG_LEVEL       debug, info, warn or error (default: info)
+  SPARKTOP_HOST_KEYS       pinned SSH host key file (default: host-keys.json
+                           beside the config)
+  SPARKTOP_STRICT_HOST_KEYS 1 refuses a host whose key is not pinned yet
+  SPARKTOP_REPO            repository update checks compare against
+                           (default: metaspartan/sparktop)
+  SPARKTOP_COMMIT          commit this process is running, when not a
+                           checkout (e.g. docker compose)
+  SPARKTOP_SLOW_REQUEST_MS log a request slower than this, in ms
+                           (default: 1000)
+  SPARKTOP_STALE_SNAPSHOT_MS readiness goes 503 past this collector age, in
+                           ms (default: 60000)`;
 
 /** The command line, or the environment, cannot be run as given. */
 export class UsageError extends Error {}

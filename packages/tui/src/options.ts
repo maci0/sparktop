@@ -22,17 +22,23 @@ Options:
   --config <path>  Path to nodes.json (default: ./config/nodes.json,
                    or $SPARKTOP_CONFIG)
   --interval <ms>  Fast poll interval when collecting directly (default ${DEFAULT_CONFIG.fastIntervalMs})
-  --once           Print a single frame and exit. Implied when stdout is not a
-                   TTY, so \`sparktop | less\` and cron jobs behave sensibly.
+  --once           Print a single frame and exit, with exit 1 if no node was
+                   reachable. Implied when stdout is not a TTY, so \`sparktop |
+                   less\` and cron jobs behave sensibly.
   -h, --help       Show this help
   -v, --version    Show the version
 
 Environment:
   SPARKTOP_NODES         user@host[:port],user@host  nodes without a config file
   SPARKTOP_SSH_KEY       private key used for those nodes
+  SPARKTOP_SSH_USER      SSH user for those nodes (default: root)
   SPARKTOP_SSH_PASSWORD  password auth (requires SPARKTOP_SECRET)
   SPARKTOP_SECRET        key for encrypting stored credentials
+  SPARKTOP_HOST_KEYS     pinned SSH host key file (default: host-keys.json
+                         beside the config)
+  SPARKTOP_STRICT_HOST_KEYS 1 refuses a host whose key is not pinned yet
   NO_COLOR               disable colour
+  FORCE_COLOR            keep colour when stdout is not a TTY
 
 Keys:
   o/f/p/c  switch view      ←/→  select node      space  pause      q  quit`;

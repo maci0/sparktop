@@ -338,10 +338,52 @@ export async function render(root: string): Promise<Bom> {
   return buildBom(lock, rootPkg, root);
 }
 
+export const USAGE = `Usage:
+  bun scripts/sbom.ts [<path>]
+
+Arguments:
+  <path>   Where to write the SBOM (default: <repo>/dist/sbom.cdx.json)
+
+Options:
+  -h, --help  Show this help`;
+
+/** A command line that cannot be run, as git reports one. */
+const EXIT_USAGE = 2;
+
+export function parseArgs(argv: string[]): { help: boolean; target?: string } {
+  if (argv.includes("-h") || argv.includes("--help")) return { help: true };
+  /*
+   * A flag-looking argument is a mistake, not a filename: `--help` used to be
+   * written out as a directory's contents under a file of that name, which
+   * reported success and left a stray file where nobody asked for one.
+   */
+  if (argv.length > 1) throw new UsageError(`unexpected argument '${argv[1]}'`);
+  if (argv[0]?.startsWith("-")) throw new UsageError(`unknown option '${argv[0]}'`);
+  return { help: false, ...(argv[0] ? { target: argv[0] } : {}) };
+}
+
+/** The command line cannot be run as typed. */
+export class UsageError extends Error {}
+
 if (import.meta.main) {
   const root = findProjectRoot(dirname(new URL(import.meta.url).pathname));
+
+  let args: ReturnType<typeof parseArgs>;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    if (!(e instanceof UsageError)) throw e;
+    // Usage goes to stderr, since stdout names the file that was written.
+    console.error(`sbom: ${(e as UsageError).message}\n\n${USAGE}`);
+    process.exit(EXIT_USAGE);
+  }
+  if (args.help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+
   const bom = await render(root);
-  const target = process.argv[2] ? resolve(process.argv[2]) : join(root, "dist", "sbom.cdx.json");
+  const target = args.target ? resolve(args.target) : join(root, "dist", "sbom.cdx.json");
   await Bun.write(target, `${JSON.stringify(bom, null, 2)}\n`);
   process.stdout.write(`${target} (${bom.components.length} components)\n`);
 }

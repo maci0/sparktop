@@ -14,8 +14,9 @@
  *
  *   docker compose exec sparktop bun run backup
  *
- * Exits non-zero on any failure, so a cron entry or a container health hook
- * notices a missed or broken backup instead of leaving it for the incident.
+ * Exits 2 on a command line that cannot be run and 1 on a failure, so a cron
+ * entry or a container health hook notices a missed or broken backup instead
+ * of leaving it for the incident.
  * `--restore` refuses to overwrite a live store without `--force`, and
  * sparktop must be stopped for the duration: a server writing to the file while
  * it is replaced is how a restore turns into a second loss.
@@ -30,45 +31,76 @@ const usage = `usage: bun scripts/backup.ts [--dest <dir>] [--keep <n>]
        bun scripts/backup.ts --restore [<dir>] [--force]
        bun scripts/backup.ts --verify [<dir>]
 
-  --dest <dir>   where backups live (default: ./backups)
+  --dest <dir>   where backups live (default: \$SPARKTOP_BACKUP_DIR, then
+                 ./backups)
   --keep <n>     backups to retain (default: 14)
   --restore      restore into the live config and data paths
   --verify       read the newest backup back through a scratch copy and report;
                  the live paths are never touched
   --force        overwrite an existing live store
+
+Exits 2 on a command line that cannot be run, 1 on a failed backup.
 `;
+
+/** A command line that cannot be run, as git reports one. */
+const EXIT_USAGE = 2;
 
 /** Options take a value; the first bare argument names a backup directory. */
 const FLAGS_WITH_VALUE = new Set(["--dest", "--keep"]);
+const BOOLEAN_FLAGS = new Set(["--restore", "--verify", "--force"]);
+const DEFAULT_KEEP = 14;
+
 const args = process.argv.slice(2);
+
+/*
+ * Usage goes to stderr with exit 2, as it does in the TUI and the server: a
+ * wrong command line is a different class of failure from a backup that could
+ * not be taken, and a caller watching the exit code can tell them apart.
+ */
+function usageError(message: string): never {
+  console.error(`backup: ${message}\n\n${usage}`);
+  process.exit(EXIT_USAGE);
+}
+
+// Help wins over anything else on the line, so a mistake earlier in the
+// arguments does not stand between the reader and the text explaining them.
+if (args.includes("-h") || args.includes("--help")) {
+  console.log(usage);
+  process.exit(0);
+}
+
 const opts = new Map<string, string>();
 const positional: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const arg = args[i]!;
-  if (!arg.startsWith("--")) {
+  if (!arg.startsWith("-")) {
     positional.push(arg);
     continue;
   }
-  if (!FLAGS_WITH_VALUE.has(arg)) {
+  /*
+   * A flag the parser does not know is rejected rather than ignored: `--restor`
+   * that silently backed up instead of restoring would copy a live store over
+   * itself and report success, which is the worst outcome this script has.
+   */
+  if (BOOLEAN_FLAGS.has(arg)) {
     opts.set(arg, "1");
     continue;
   }
+  if (!FLAGS_WITH_VALUE.has(arg)) usageError(`unknown option '${arg}'`);
   const v = args[++i];
-  if (v === undefined || v.startsWith("--")) throw new Error(`${arg} needs a value`);
+  if (v === undefined || v.startsWith("-")) usageError(`${arg} needs a value`);
   opts.set(arg, v);
 }
-
-if (opts.has("--help") || opts.has("-h")) {
-  console.log(usage);
-  process.exit(0);
-}
+// Every mode acts on one backup directory, so a second bare argument is a
+// command line that cannot be run rather than one that quietly ignores it.
+if (positional.length > 1) usageError(`unexpected argument '${positional[1]}'`);
 
 const flag = (name: string): boolean => opts.has(name);
 const value = (name: string): string | undefined => opts.get(name);
 
 const dest = resolve(value("--dest") ?? process.env.SPARKTOP_BACKUP_DIR ?? join(repo, "backups"));
-const keep = Number(value("--keep") ?? 14);
-if (!Number.isInteger(keep) || keep < 1) throw new Error("--keep must be a positive integer");
+const keep = Number(value("--keep") ?? DEFAULT_KEEP);
+if (!Number.isInteger(keep) || keep < 1) usageError(`--keep must be a positive integer, got '${value("--keep")}'`);
 
 const target = positional[0];
 const mode = flag("--verify") ? "verify" : flag("--restore") ? "restore" : "backup";

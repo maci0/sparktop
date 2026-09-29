@@ -6,7 +6,18 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { buildBom, indexByName, integrityToHash, licenseId, parseResolution, purl, scopeOf } from "./sbom.ts";
+import {
+  buildBom,
+  indexByName,
+  integrityToHash,
+  licenseId,
+  parseArgs,
+  parseResolution,
+  purl,
+  scopeOf,
+  UsageError,
+  USAGE,
+} from "./sbom.ts";
 import type { Lockfile } from "./sbom.ts";
 
 const LOCK: Lockfile = {
@@ -124,5 +135,42 @@ describe("document", () => {
     const core = bom().components.find((c) => c.name === "@app/core");
     expect(core?.purl).toBe("pkg:npm/%40app%2Fcore@0.1.0");
     expect(core?.hashes).toBeUndefined();
+  });
+});
+
+describe("command line", () => {
+  const fails = (argv: string[]): string => {
+    try {
+      parseArgs(argv);
+    } catch (e) {
+      expect(e).toBeInstanceOf(UsageError);
+      return (e as UsageError).message;
+    }
+    throw new Error(`expected '${argv.join(" ")}' to be rejected`);
+  };
+
+  test("with no arguments the document goes to the default path", () => {
+    expect(parseArgs([])).toEqual({ help: false });
+  });
+
+  test("takes one output path", () => {
+    expect(parseArgs(["dist/sbom.json"])).toEqual({ help: false, target: "dist/sbom.json" });
+  });
+
+  // `--help` used to be taken as an output path, which wrote a document to a
+  // file of that name and reported success.
+  test("--help is asked for, never written to", () => {
+    expect(parseArgs(["--help"]).help).toBe(true);
+    expect(parseArgs(["-h"]).help).toBe(true);
+  });
+
+  test("an unknown option and a second path are rejected", () => {
+    expect(fails(["--bogus"])).toBe("unknown option '--bogus'");
+    expect(fails(["a.json", "b.json"])).toBe("unexpected argument 'b.json'");
+  });
+
+  test("the usage text names the one argument the parser accepts", () => {
+    expect(USAGE).toContain("<path>");
+    expect(USAGE).toContain("-h, --help");
   });
 });
