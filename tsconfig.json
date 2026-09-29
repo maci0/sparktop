@@ -25,6 +25,6 @@
       "@sparktop/core/*": ["packages/core/src/*"]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
+  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx", "scripts/*.ts"],
   "exclude": ["node_modules", "**/dist"]
 }

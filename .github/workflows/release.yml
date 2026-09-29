@@ -9,6 +9,35 @@ permissions:
   packages: write
 
 jobs:
+  # A published image with no inventory attached leaves every consumer unable
+  # to answer "what is in this thing" without trusting the publisher. The
+  # inventory is generated from the committed lockfile, so it pins the exact
+  # versions and tarball hashes that `--frozen-lockfile` above resolved.
+  sbom:
+    name: Attach SBOM to the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      # Installed so the generator can read each package's declared license
+      # from the tree rather than reporting it unknown.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate CycloneDX SBOM
+        run: bun run sbom dist/sbom.cdx.json
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/sbom.cdx.json --clobber
+
   publish:
     name: Publish multi-arch image
     runs-on: ubuntu-latest

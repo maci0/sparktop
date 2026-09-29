@@ -32,6 +32,7 @@
     "lint:py": "ruff check scripts/ && ruff format --check scripts/",
     "lint:yaml": "yamllint .github/workflows/ docker-compose.yml",
     "test": "bun test",
+    "sbom": "bun scripts/sbom.ts",
     "scan": "bun run scan:osv",
     "scan:osv": "osv-scanner scan source -r ."
   },

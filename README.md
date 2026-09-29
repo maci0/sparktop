@@ -639,6 +639,7 @@ same thing: use the default.
 - **The dashboard has no auth by default**, on the assumption it sits on a trusted LAN. Set `SPARKTOP_TOKEN` to require a bearer token. `/api/health` stays reachable either way so container orchestration can probe it, but it reports only liveness to an unauthorised caller — a health probe needs to know the server is up, not how many machines you own. The container runs read-only, as a non-root user, with all capabilities dropped.
 - **Reporting a vulnerability:** see [SECURITY.md](SECURITY.md).
 - Dependencies are scanned with [OSV-Scanner](https://google.github.io/osv-scanner/) in CI and weekly on a schedule. Run it locally with `bun run scan`.
+- Every release publishes a CycloneDX SBOM listing the exact package versions and tarball hashes it was built from. Generate one with `bun run sbom`.
 
 ## HTTP API
 
@@ -772,6 +773,7 @@ bun run typecheck
 bun run lint       # shellcheck, ruff, yamllint (needs those three on PATH)
 bun run scan       # OSV dependency scan
 bun run backup     # verified copy of the history database and node registry
+bun run sbom       # CycloneDX SBOM from the lockfile, to dist/sbom.cdx.json
 ```
 
 Bun is pinned: `packageManager` in `package.json` names the version the lockfile
@@ -790,6 +792,12 @@ docs/     recovery runbook
 ```
 
 The dependency tree is deliberately small: `ssh2` is the only runtime dependency of the collector, and the TUI has none.
+
+`bun run sbom` reads `bun.lock` and writes a [CycloneDX](https://cyclonedx.org/)
+1.6 inventory: every resolved package with its version, the sha512 of the
+tarball it came from, its declared license, and whether it ships in the image
+or only runs in the build. Each GitHub release gets one attached, so a consumer
+can read what shipped rather than take the publisher's word for it.
 
 ## Contributing
 
