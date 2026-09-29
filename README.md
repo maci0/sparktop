@@ -103,7 +103,7 @@ on anything else that can reach them.
 **Without Docker** — requires [Bun](https://bun.sh) 1.4+:
 
 ```bash
-bun install && bun run build:web && bun run start
+bun install --frozen-lockfile && bun run build:web && bun run start
 ```
 
 **No config file at all.** Start with no nodes and the web UI walks you through
@@ -732,14 +732,21 @@ by default so it can never become the noise floor during an incident.
 ## Development
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run dev        # server with reload on :5757
 bun run dev:web    # Vite dev server on :5173, proxying to the above
+bun run build      # web UI and server bundles
+bun run build:repro # build the web bundle twice, prove both are byte-identical
 bun test           # unit tests
 bun run typecheck
 bun run lint       # shellcheck, ruff, yamllint (needs those three on PATH)
 bun run scan       # OSV dependency scan
 ```
+
+Bun is pinned: `packageManager` in `package.json` names the version the lockfile
+was resolved with, and the Dockerfile builds on that same version rather than a
+floating `1.4-alpine` tag. CI builds on the pinned floor and on `latest`, so a
+future Bun that breaks the build is caught there.
 
 ```
 packages/

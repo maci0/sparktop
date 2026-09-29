@@ -7,7 +7,11 @@
 # needs an SSH client path to the nodes, not to be one of them.
 
 # ---- Stage 1: dependencies -------------------------------------------------
-FROM oven/bun:1.4-alpine AS deps
+# One version, named once: `1.4-alpine` moves with every patch release, so two
+# builds a week apart bundle different runtimes under the same tag. This is the
+# floor from package.json engines and the CI matrix floor.
+ARG BUN_VERSION=1.4.0
+FROM oven/bun:${BUN_VERSION}-alpine AS deps
 WORKDIR /app
 
 COPY package.json bun.lock* ./
@@ -27,7 +31,7 @@ COPY packages/ packages/
 RUN bun run build:web
 
 # ---- Stage 3: runtime ------------------------------------------------------
-FROM oven/bun:1.4-alpine AS runtime
+FROM oven/bun:${BUN_VERSION}-alpine AS runtime
 WORKDIR /app
 
 # openssh-client is not used for transport (ssh2 speaks the protocol directly),

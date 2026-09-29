@@ -160,8 +160,8 @@ for n in "${NODES[@]}"; do
   else
     # Busybox and macOS installs sometimes lack ssh-copy-id.
     if ssh -o StrictHostKeyChecking=accept-new "$n" \
-      "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" \
-      < "$KEY.pub"; then
+        "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" \
+        < "$KEY.pub"; then
       ok "$n authorised"
     else
       warn "$n could not be set up automatically"
@@ -225,7 +225,7 @@ if [ -z "$MODE" ]; then
     echo
     warn "Neither Docker nor Bun found. Install one, then:"
     info "  docker compose up -d      # or"
-    info "  bun install && bun run build:web && bun run start"
+    info "  bun install --frozen-lockfile && bun run build:web && bun run start"
     exit 0
   fi
 fi
@@ -235,7 +235,7 @@ bold "Starting sparktop ($MODE)"
 if [ "$MODE" = "docker" ]; then
   SPARKTOP_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo '')" docker compose up -d --build
 else
-  bun install >/dev/null
+  bun install --frozen-lockfile >/dev/null
   bun run build:web >/dev/null
   echo
   ok "Ready. Starting the server — Ctrl-C to stop."

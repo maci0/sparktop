@@ -72,8 +72,14 @@ jobs:
       - name: Test
         run: bun test
 
-      - name: Build web UI
-        run: bun run build:web
+      - name: Build
+        run: bun run build
+
+      # The bundles are supposed to be a function of the source alone, so prove
+      # it rather than assume it: a second build from a different directory,
+      # timezone and locale has to come out byte-identical.
+      - name: Reproducible build
+        run: bun run build:repro
 
   osv-scan:
     name: OSV dependency scan

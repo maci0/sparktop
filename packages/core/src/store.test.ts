@@ -311,7 +311,10 @@ describe("recording twice", () => {
     rmSync(path, { force: true });
     rmSync(`${path}-wal`, { force: true });
     rmSync(`${path}-shm`, { force: true });
-  });
+    // Real file I/O, as in the migration test below: the dedupe migration
+    // rewrites the table, so its cost is the disk's fsync latency, which on a
+    // slow or nearly full filesystem runs past the 5s default.
+  }, 30_000);
 });
 
 describe("schema migration", () => {
