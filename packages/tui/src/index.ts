@@ -17,40 +17,25 @@ import {
   type ClusterSnapshot,
 } from "@sparktop/core";
 import { screen } from "./ansi.ts";
+import { EXIT_USAGE, USAGE, UsageError, parseOptions, version, type Options } from "./options.ts";
 import { footer, render, type RenderState, type View } from "./render.ts";
 
-const args = process.argv.slice(2);
-const has = (f: string): boolean => args.includes(f);
-const val = (f: string): string | undefined => {
-  const i = args.indexOf(f);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-
-if (has("--help") || has("-h")) {
-  console.log(`sparktop — terminal dashboard for DGX Spark clusters
-
-Usage:
-  sparktop [options]
-
-Options:
-  --server <url>   Attach to a running sparktop server instead of collecting
-                   directly (e.g. --server http://localhost:5757)
-  --config <path>  Path to nodes.json (default: ./config/nodes.json,
-                   or $SPARKTOP_CONFIG)
-  --interval <ms>  Fast poll interval when collecting directly (default 1000)
-  --once           Print a single frame and exit. Implied when stdout is not a
-                   TTY, so \`sparktop | less\` and cron jobs behave sensibly.
-  -h, --help       Show this help
-
-Environment:
-  SPARKTOP_NODES       user@host[:port],user@host  — nodes without a config file
-  SPARKTOP_SSH_KEY     private key used for those nodes
-  SPARKTOP_SSH_PASSWORD  password auth (requires SPARKTOP_SECRET)
-  SPARKTOP_SECRET      key for encrypting stored credentials
-  NO_COLOR             disable colour
-
-Keys:
-  o/f/p/c  switch view      ←/→  select node      space  pause      q  quit`);
+const raw = process.argv.slice(2);
+let opts: Options;
+try {
+  opts = parseOptions(raw);
+} catch (e) {
+  if (!(e instanceof UsageError)) throw e;
+  // Usage goes to stderr, since stdout is the frame a caller may be capturing.
+  console.error(`sparktop: ${e.message}\n\n${USAGE}`);
+  process.exit(EXIT_USAGE);
+}
+if (opts.help) {
+  console.log(`sparktop: terminal dashboard for DGX Spark clusters\n\n${USAGE}`);
+  process.exit(0);
+}
+if (opts.version) {
+  console.log(version());
   process.exit(0);
 }
 
@@ -129,7 +114,7 @@ function onSnapshot(snap: ClusterSnapshot): void {
 
 let stopSource: () => void = () => {};
 
-const serverUrl = val("--server");
+const serverUrl = opts.server;
 if (serverUrl) {
   const wsUrl = serverUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/ws";
   let ws: WebSocket | null = null;
@@ -162,14 +147,13 @@ if (serverUrl) {
     ws?.close();
   };
 } else {
-  const cfg: AppConfig = await loadConfig(val("--config") ?? configPath());
+  const cfg: AppConfig = await loadConfig(opts.config ?? configPath());
   const envNodes = nodesFromEnv();
   if (envNodes.length) {
     const seen = new Set(envNodes.map((n) => `${n.username}@${n.host}:${n.port}`));
     cfg.nodes = cfg.nodes.filter((n) => !seen.has(`${n.username}@${n.host}:${n.port}`)).concat(envNodes);
   }
-  const interval = val("--interval");
-  if (interval) cfg.fastIntervalMs = Number(interval);
+  if (opts.intervalMs !== undefined) cfg.fastIntervalMs = opts.intervalMs;
 
   const monitor = new ClusterMonitor(cfg);
   monitor.on("snapshot", onSnapshot);
@@ -188,7 +172,7 @@ const out = process.stdout;
  * produce plain text, not an alternate-screen session that immediately exits,
  * so a non-TTY stdout implies --once.
  */
-if (has("--once") || !out.isTTY) {
+if (opts.once || !out.isTTY) {
   /*
    * Monotonic deadline: this bounds elapsed time, and a wall-clock step
    * backwards mid-wait would move the deadline into the future and hang a

@@ -275,8 +275,10 @@ panel is never dropped. In practice an 80x24 window still shows every machine,
 every link, the engines and the running jobs.
 
 Piping to a file or a pager prints one frame and exits, so `sparktop --once`
-works in scripts and cron. Set `FORCE_COLOR=1` to keep the escapes when
-capturing to a file, or `NO_COLOR=1` to drop them.
+works in scripts and cron. It exits 0 when a node answered and 1 when none did,
+so a cron job can tell a working cluster from a broken one. Set `FORCE_COLOR=1`
+to keep the escapes when capturing to a file, or `NO_COLOR=1` to drop them.
+`sparktop --help` lists every flag.
 
 ## How it works
 
@@ -588,6 +590,12 @@ usually serving traffic.
 
 Everything is optional; nodes can also be managed at runtime through the API or the setup UI.
 
+Both entry points take `--help` and `--version`, and reject an unknown option with
+exit status 2 and the usage text on stderr, so a typo is never run as if the flag
+had not been passed. The server takes `--host`, `--port`, `--config` and
+`--web-root`, which override `SPARKTOP_HOST`, `SPARKTOP_PORT`, `SPARKTOP_CONFIG`
+and `SPARKTOP_WEB_ROOT`; a flag wins over the environment.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `SPARKTOP_NODES` | — | `user@host[:port],user@host` |
@@ -610,6 +618,9 @@ Everything is optional; nodes can also be managed at runtime through the API or 
 | `SPARKTOP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` — see [Logs](#logs) |
 | `SPARKTOP_SLOW_REQUEST_MS` | `1000` | Handling time above which a request is logged as slow |
 | `SPARKTOP_STALE_SNAPSHOT_MS` | `60000` | Snapshot age at which `/api/ready` reports not ready |
+| `SPARKTOP_DATA` | `./data/sparktop.db` | History database path, or `off` to keep the server stateless |
+| `SPARKTOP_RETENTION_DAYS` | `30` | Days of history to keep |
+| `SPARKTOP_SAMPLE_MS` | `60000` | Downsampling interval for stored history |
 | `NO_COLOR` | — | Disable TUI colour |
 
 Every numeric variable is checked where it is read: a value that is not a whole

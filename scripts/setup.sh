@@ -33,6 +33,7 @@ native_path() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi
 }
 MODE=""
+NO_START=0
 NODES=()
 
 bold()  { printf '\033[1m%s\033[0m\n' "$1"; }
@@ -40,20 +41,35 @@ info()  { printf '  %s\n' "$1"; }
 ok()    { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 warn()  { printf '  \033[33m!\033[0m %s\n' "$1"; }
 die()   { printf '  \033[31m✗\033[0m %s\n' "$1" >&2; exit 1; }
+# A bad command line is exit 2, as it is in every other Unix tool, and points
+# at the help rather than leaving the reader to guess what was accepted.
+usage_error() {
+  printf '  \033[31m✗\033[0m %s\n' "$1" >&2
+  printf "  Run './scripts/setup.sh --help' for the accepted options.\n" >&2
+  exit 2
+}
 
 for arg in "$@"; do
   case "$arg" in
-    --docker) MODE="docker" ;;
-    --bun)    MODE="bun" ;;
+    --docker|--bun)
+      want="${arg#--}"
+      # Two launch methods on one command line is a contradiction, and quietly
+      # honouring whichever came last makes the outcome depend on argument
+      # order.
+      if [ -n "$MODE" ] && [ "$MODE" != "$want" ]; then
+        usage_error "--docker and --bun cannot be combined"
+      fi
+      MODE="$want" ;;
     # Useful for automation and for re-running setup against an instance that
-    # is already up: does everything except launch the server.
-    --no-start) MODE="none" ;;
+    # is already up: does everything except launch the server. Independent of
+    # the launch method, so it composes with either.
+    --no-start) NO_START=1 ;;
     -h|--help)
       # Print the header comment block, whatever length it has grown to, so
       # help never silently truncates when this file is edited.
       awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
       exit 0 ;;
-    -*) die "Unknown option: $arg" ;;
+    -*) usage_error "Unknown option: $arg" ;;
     *)  NODES+=("$arg") ;;
   esac
 done
@@ -212,7 +228,7 @@ chmod 600 "$CONFIG"
 ok "Wrote $CONFIG"
 
 # --- 6. Start ---------------------------------------------------------------
-if [ "$MODE" = "none" ]; then
+if [ "$NO_START" -eq 1 ]; then
   echo
   ok "Configured. Start it with: docker compose up -d   (or: bun run start)"
   exit 0

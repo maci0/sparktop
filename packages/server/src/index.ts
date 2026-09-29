@@ -9,6 +9,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createStaticHandler } from "./static";
+import { EXIT_USAGE, USAGE, UsageError, parseOptions, type ServerOptions } from "./options.ts";
 import {
   PROMETHEUS_CONTENT_TYPE,
   renderPrometheus,
@@ -53,13 +54,6 @@ import {
   snapshotAgeSeconds,
 } from "./metrics.ts";
 
-const PORT = envInt("SPARKTOP_PORT", { fallback: 5757, min: 1, max: 65_535 });
-const HOST = process.env.SPARKTOP_HOST ?? "0.0.0.0";
-/** When set, all API and WebSocket access requires this bearer token. */
-const API_TOKEN = process.env.SPARKTOP_TOKEN ?? "";
-/** Static assets, produced by `bun run build:web`. */
-const WEB_ROOT = resolve(process.env.SPARKTOP_WEB_ROOT ?? join(import.meta.dir, "..", "..", "web", "dist"));
-const serveStatic = createStaticHandler(WEB_ROOT);
 /*
  * Read from the manifest rather than repeated as a literal, so a release bump
  * cannot leave the running server reporting the previous version.
@@ -73,6 +67,34 @@ const VERSION: string = await (async () => {
   }
 })();
 
+const raw = process.argv.slice(2);
+let opts: ServerOptions;
+try {
+  opts = parseOptions(raw);
+} catch (e) {
+  if (!(e instanceof UsageError)) throw e;
+  // Usage goes to stderr, since stdout is the startup report a supervisor may
+  // be reading.
+  console.error(`sparktop: ${e.message}\n\n${USAGE}`);
+  process.exit(EXIT_USAGE);
+}
+if (opts.help) {
+  console.log(`sparktop server: collects from a cluster and serves the web UI\n\n${USAGE}`);
+  process.exit(0);
+}
+if (opts.version) {
+  console.log(`sparktop ${VERSION}`);
+  process.exit(0);
+}
+
+const PORT = opts.port;
+const HOST = opts.host;
+/** When set, all API and WebSocket access requires this bearer token. */
+const API_TOKEN = process.env.SPARKTOP_TOKEN ?? "";
+/** Static assets, produced by `bun run build:web`. */
+const WEB_ROOT = resolve(opts.webRoot ?? join(import.meta.dir, "..", "..", "web", "dist"));
+const serveStatic = createStaticHandler(WEB_ROOT);
+
 /**
  * Last rendered *cluster* scrape body, keyed by the snapshot it came from.
  *
@@ -81,8 +103,22 @@ const VERSION: string = await (async () => {
  */
 let metricsCache: { ts: number; body: string } = { ts: -1, body: "" };
 
-const cfgPath = configPath();
-const config: AppConfig = await loadConfig(cfgPath);
+const cfgPath = opts.config ?? configPath();
+
+/**
+ * A config that cannot be read is an operator error, not a crash: the message
+ * names the file and the reason, and exits before the server claims a port.
+ */
+async function loadConfigOrExit(path: string): Promise<AppConfig> {
+  try {
+    return await loadConfig(path);
+  } catch (e) {
+    console.error(`sparktop: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}
+
+const config: AppConfig = await loadConfigOrExit(cfgPath);
 
 /*
  * Env-declared nodes are additive and win on host collision, so a container can
