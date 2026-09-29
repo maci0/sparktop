@@ -84,4 +84,16 @@ describe("logger", () => {
   test("a thrown non-Error is still reported", () => {
     expect(errorFields("just a string")).toEqual({ err: "just a string" });
   });
+
+  test("an unrecognised level is a startup error, not a silent fallback to info", async () => {
+    // Read once at load, so the mistake has to be made before the import.
+    process.env.SPARKTOP_LOG_LEVEL = "debugg";
+    try {
+      await expect(import(`./logger.ts?badlevel=${Date.now()}`)).rejects.toThrow(
+        /SPARKTOP_LOG_LEVEL must be one of debug, info, warn, error/
+      );
+    } finally {
+      delete process.env.SPARKTOP_LOG_LEVEL;
+    }
+  });
 });

@@ -39,8 +39,32 @@ export interface PinnedHostKey {
 type PinFile = Record<string, PinnedHostKey>;
 
 export function hostKeysPath(): string {
-  return process.env.SPARKTOP_HOST_KEYS ?? join(dirname(configPath()), "host-keys.json");
+  return process.env.SPARKTOP_HOST_KEYS?.trim() || join(dirname(configPath()), "host-keys.json");
 }
+
+/**
+ * Whether an unpinned host key is refused rather than recorded.
+ *
+ * The same spellings SPARKTOP_DISABLE_CONTROL takes, and read once at load so
+ * a typo is a startup error naming the variable instead of a decision made
+ * inside a handshake. Comparing against "1" alone is the wrong way round: an
+ * operator who wrote `true` got the one behaviour that silently trusts whatever
+ * answers on the node, which is the opposite of what the variable was set for.
+ */
+const TRUTHY = new Set(["1", "true", "yes", "on"]);
+const FALSY = new Set(["0", "false", "no", "off"]);
+
+export function strictHostKeys(): boolean {
+  const raw = process.env.SPARKTOP_STRICT_HOST_KEYS?.trim().toLowerCase();
+  if (raw === undefined || raw === "") return false;
+  if (TRUTHY.has(raw)) return true;
+  if (FALSY.has(raw)) return false;
+  throw new Error(
+    `SPARKTOP_STRICT_HOST_KEYS must be 1, 0, true, false, yes, no, on or off, got ${JSON.stringify(raw)}`
+  );
+}
+
+const STRICT = strictHostKeys();
 
 /**
  * The leading SSH string in a public key blob: the algorithm name.
@@ -120,7 +144,7 @@ export function hostKeyVerifier(host: string, port = 22): (key: Buffer) => boole
     const known = pins[id];
 
     if (!known) {
-      if (process.env.SPARKTOP_STRICT_HOST_KEYS === "1") {
+      if (STRICT) {
         console.error(
           `sparktop: refusing unpinned host key for ${id} (${algo} ${got}); ` +
             "SPARKTOP_STRICT_HOST_KEYS is set"

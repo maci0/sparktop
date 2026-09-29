@@ -18,8 +18,18 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
 const RANK: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
 const threshold: number = (() => {
-  const raw = (process.env.SPARKTOP_LOG_LEVEL ?? "info").toLowerCase();
-  return RANK[raw as LogLevel] ?? RANK.info;
+  const raw = (process.env.SPARKTOP_LOG_LEVEL ?? "info").trim().toLowerCase();
+  const rank = RANK[raw as LogLevel];
+  // Falling back to info for an unrecognised value would make `SPARKTOP_LOG_LEVEL=debug`
+  // spelled any other way a silent no-op: the operator asked for detail and
+  // got a default instead, with nothing in the log to say so. Read at load, so
+  // the mistake is a startup error naming the variable and its valid values.
+  if (rank === undefined) {
+    throw new Error(
+      `SPARKTOP_LOG_LEVEL must be one of ${Object.keys(RANK).join(", ")}, got ${JSON.stringify(raw)}`
+    );
+  }
+  return rank;
 })();
 
 export interface LogFields {

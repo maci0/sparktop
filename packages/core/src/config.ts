@@ -350,7 +350,10 @@ export function nodesFromEnv(): NodeConfig[] {
     const s = entry.trim();
     if (!s) throw new Error(`SPARKTOP_NODES entry ${i + 1} is empty`);
     const at = s.lastIndexOf("@");
-    const username = at > 0 ? s.slice(0, at) : (process.env.SPARKTOP_SSH_USER ?? "root");
+    // Trimmed like every other variable here: a blank line in a compose file
+    // is "not chosen", and an empty username would otherwise fail as a node
+    // error rather than as the misspelled setting that caused it.
+    const username = at > 0 ? s.slice(0, at) : (process.env.SPARKTOP_SSH_USER?.trim() || "root");
     const hostPart = at > 0 ? s.slice(at + 1) : s;
     const [host = hostPart, portStr] = hostPart.split(":");
     if (portStr !== undefined) {

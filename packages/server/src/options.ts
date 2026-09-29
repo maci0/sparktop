@@ -40,6 +40,9 @@ Environment:
   SPARKTOP_SECRET          key for encrypting stored credentials
   SPARKTOP_TOKEN           bearer token required by the API and WebSocket
   SPARKTOP_DISABLE_CONTROL 1 turns off node control endpoints
+  SPARKTOP_STRICT_HOST_KEYS
+                           1 refuses an SSH host key that is not already pinned
+  SPARKTOP_HOST_KEYS       host key pin file (default ./config/host-keys.json)
   SPARKTOP_FAST_MS         fast poll interval in ms (default ${DEFAULT_CONFIG.fastIntervalMs})
   SPARKTOP_SLOW_MS         slow poll interval in ms (default ${DEFAULT_CONFIG.slowIntervalMs})
   SPARKTOP_DATA            durable history database path, or the word off to
@@ -48,17 +51,18 @@ Environment:
   SPARKTOP_SAMPLE_MS       downsampling interval for stored history, in ms
                            (default ${DEFAULT_SAMPLE_INTERVAL_MS})
   SPARKTOP_LOG_LEVEL       debug, info, warn or error (default: info)
-  SPARKTOP_HOST_KEYS       pinned SSH host key file (default: host-keys.json
-                           beside the config)
-  SPARKTOP_STRICT_HOST_KEYS 1 refuses a host whose key is not pinned yet
-  SPARKTOP_REPO            repository update checks compare against
+  SPARKTOP_SLOW_REQUEST_MS handling time above which a request is logged as
+                           slow, at least 1 (default: 1000)
+  SPARKTOP_STALE_SNAPSHOT_MS
+                           snapshot age at which /api/ready reports not ready,
+                           at least 1 (default: 60000)
+  SPARKTOP_BACKUP_DIR      where 'bun run backup' writes (default: ./backups)
+  SPARKTOP_COMMIT          commit this build came from, or unknown
+  SPARKTOP_REPO            repository the update check compares against
                            (default: metaspartan/sparktop)
-  SPARKTOP_COMMIT          commit this process is running, when not a
-                           checkout (e.g. docker compose)
-  SPARKTOP_SLOW_REQUEST_MS log a request slower than this, in ms
-                           (default: 1000)
-  SPARKTOP_STALE_SNAPSHOT_MS readiness goes 503 past this collector age, in
-                           ms (default: 60000)`;
+
+Every variable takes its default when unset or blank. .env.example documents
+each one in full; this is the summary for the machine that is already running.`;
 
 /** The command line, or the environment, cannot be run as given. */
 export class UsageError extends Error {}

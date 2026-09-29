@@ -30,6 +30,7 @@ class DeadSession extends EventEmitter {
   withControl<T>(): Promise<T> {
     return Promise.reject(new Error(AUTH_FAILED));
   }
+
   end(): void {}
 }
 

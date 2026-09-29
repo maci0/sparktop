@@ -611,8 +611,8 @@ and `SPARKTOP_WEB_ROOT`; a flag wins over the environment.
 | `SPARKTOP_SECRET` | — | Key for encrypting stored credentials |
 | `SPARKTOP_TOKEN` | — | If set, API and WebSocket require this bearer token |
 | `SPARKTOP_DISABLE_CONTROL` | `0` | `1` refuses container start/stop/restart and image swaps |
-| `SPARKTOP_STRICT_HOST_KEYS` | — | `1` refuses an SSH host key that is not already pinned |
-| `SPARKTOP_HOST_KEYS` | `./config/host-keys.json` | Host key pin file |
+| `SPARKTOP_STRICT_HOST_KEYS` | — | `1` refuses an SSH host key that is not already pinned. Also takes `0`, `true`, `false`, `yes`, `no`, `on`, `off`; anything else stops the server at startup |
+| `SPARKTOP_HOST_KEYS` | `./config/host-keys.json` | Host key pin file. Empty takes the default |
 | `SPARKTOP_COMMIT` | from git | Commit this build came from. Set as a Docker build arg, since `.git` is not in the image |
 | `SPARKTOP_REPO` | `metaspartan/sparktop` | Repository the update check compares against |
 | `SPARKTOP_PORT` | `5757` | Listen port, 1 to 65535 |
@@ -625,7 +625,7 @@ and `SPARKTOP_WEB_ROOT`; a flag wins over the environment.
 | `SPARKTOP_WEB_ROOT` | `packages/web/dist` | Built web UI to serve |
 | `SPARKTOP_FAST_MS` | `5000` | Fast tier interval in ms, at least 250 |
 | `SPARKTOP_SLOW_MS` | `30000` | Slow tier interval in ms, at least 1000 and above the fast tier |
-| `SPARKTOP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` — see [Logs](#logs) |
+| `SPARKTOP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`, see [Logs](#logs). Anything else stops the server at startup |
 | `SPARKTOP_SLOW_REQUEST_MS` | `1000` | Handling time above which a request is logged as slow, at least 1 |
 | `SPARKTOP_STALE_SNAPSHOT_MS` | `60000` | Snapshot age at which `/api/ready` reports not ready, at least 1 |
 | `SPARKTOP_DATA` | `./data/sparktop.db` | History database path, or `off` to keep the server stateless |

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { fingerprint, forgetHostKey, hostKeyVerifier, pinnedHostKey } from "./hostKeys.ts";
+import { fingerprint, forgetHostKey, hostKeyVerifier, pinnedHostKey, strictHostKeys } from "./hostKeys.ts";
 
 /** Build an ssh2-shaped public key blob: `string algo || key material`. */
 function blob(algo: string, material: Buffer): Buffer {
@@ -63,5 +63,45 @@ describe("host key pinning", () => {
     expect(hostKeyVerifier("10.0.0.11")(OTHER_ED)).toBe(false);
     forgetHostKey("10.0.0.11");
     expect(hostKeyVerifier("10.0.0.11")(OTHER_ED)).toBe(true);
+  });
+});
+
+describe("strictHostKeys", () => {
+  const previous = process.env.SPARKTOP_STRICT_HOST_KEYS;
+
+  afterEach(() => {
+    if (previous === undefined) delete process.env.SPARKTOP_STRICT_HOST_KEYS;
+    else process.env.SPARKTOP_STRICT_HOST_KEYS = previous;
+  });
+
+  test("is off when unset or blank, so a fresh cluster still comes up", () => {
+    delete process.env.SPARKTOP_STRICT_HOST_KEYS;
+    expect(strictHostKeys()).toBe(false);
+    process.env.SPARKTOP_STRICT_HOST_KEYS = "  ";
+    expect(strictHostKeys()).toBe(false);
+  });
+
+  test("takes every documented spelling, not only 1", () => {
+    for (const value of ["1", "true", "yes", "on", "TRUE", " On "]) {
+      process.env.SPARKTOP_STRICT_HOST_KEYS = value;
+      expect(strictHostKeys()).toBe(true);
+    }
+    for (const value of ["0", "false", "no", "off", "OFF"]) {
+      process.env.SPARKTOP_STRICT_HOST_KEYS = value;
+      expect(strictHostKeys()).toBe(false);
+    }
+  });
+
+  test("a misspelled value is an error, not a silent fallback to pinning", () => {
+    process.env.SPARKTOP_STRICT_HOST_KEYS = "yes-please";
+    expect(() => strictHostKeys()).toThrow(/SPARKTOP_STRICT_HOST_KEYS must be 1, 0/);
+  });
+
+  test("strict refuses an unpinned key that the default would have recorded", async () => {
+    process.env.SPARKTOP_STRICT_HOST_KEYS = "true";
+    // Read once at load, so a new value needs a fresh module.
+    const strict = await import(`./hostKeys.ts?strict=${Date.now()}`);
+    expect(strict.hostKeyVerifier("10.0.0.99")(ED)).toBe(false);
+    expect(pinnedHostKey("10.0.0.99")).toBeUndefined();
   });
 });

@@ -184,6 +184,20 @@ describe("nodesFromEnv", () => {
     delete process.env.SPARKTOP_NODES;
     expect(nodesFromEnv()).toEqual([]);
   });
+
+  test("a blank SPARKTOP_SSH_USER takes the default, as every other variable does", () => {
+    process.env.SPARKTOP_NODES = "spark-a1b2.local";
+    process.env.SPARKTOP_SSH_KEY = "/config/id_ed25519";
+    process.env.SPARKTOP_SSH_USER = "  ";
+    expect(nodesFromEnv()[0]?.username).toBe("root");
+  });
+
+  test("SPARKTOP_SSH_USER is trimmed, not taken with its surrounding space", () => {
+    process.env.SPARKTOP_NODES = "spark-a1b2.local";
+    process.env.SPARKTOP_SSH_KEY = "/config/id_ed25519";
+    process.env.SPARKTOP_SSH_USER = " ubuntu ";
+    expect(nodesFromEnv()[0]?.username).toBe("ubuntu");
+  });
 });
 
 describe("controlEnabled", () => {
