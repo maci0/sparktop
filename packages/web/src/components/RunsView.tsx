@@ -87,6 +87,9 @@ export function RunsView() {
   }
 
   const s = data.summary;
+  // The button says 24h, so the summary says 24h: naming the same span two
+  // ways makes it look like the figures are for a different window.
+  const window = WINDOWS.find((w) => w.days === days)?.label ?? `${days}d`;
 
   return (
     <Card
@@ -111,7 +114,7 @@ export function RunsView() {
     >
       {s && (
         <div className="grid grid-cols-2 gap-4 border-b border-edge p-4 sm:grid-cols-4">
-          <Stat label="Tokens generated" value={compact(s.tokensGenerated)} sub={`last ${days}d`} />
+          <Stat label="Tokens generated" value={compact(s.tokensGenerated)} sub={`last ${window}`} />
           <Stat label="Requests served" value={compact(s.requestsServed)} sub={`across ${s.runs} runs`} />
           <Stat label="Models" value={String(s.models.length)} sub={s.models.slice(0, 2).join(", ") || "—"} />
           <Stat

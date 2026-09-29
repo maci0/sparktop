@@ -52,6 +52,7 @@ const state: RenderState = {
   width: process.stdout.columns ?? 100,
   height: process.stdout.rows ?? 30,
   paused: false,
+  link: "connecting",
   history: new Map(),
 };
 
@@ -102,9 +103,29 @@ function avgGpu(snap: ClusterSnapshot): number {
 }
 
 function onSnapshot(snap: ClusterSnapshot): void {
+  // The link is live whatever the frame loop does with the frame, so this is
+  // settled before the pause check.
+  if (state.link !== "live") {
+    state.link = "live";
+    dirty = true;
+  }
   if (state.paused) return;
   store.snapshot = snap;
   recordHistory(snap);
+  dirty = true;
+}
+
+/**
+ * Say the dashboard is no longer being fed.
+ *
+ * A dropped server connection leaves the last frame on screen, which reads as
+ * a cluster that has simply gone quiet. Marking the link down makes the frame
+ * say so instead, and the redraw flag is set because nothing else is arriving
+ * to trigger one.
+ */
+function setLink(link: RenderState["link"]): void {
+  if (state.link === link) return;
+  state.link = link;
   dirty = true;
 }
 
@@ -137,6 +158,7 @@ if (serverUrl) {
     };
     ws.onclose = () => {
       if (closed) return;
+      setLink("connecting");
       setTimeout(connect, Math.min(10_000, 500 * 2 ** Math.min(attempt++, 4)));
     };
     ws.onerror = () => ws?.close();

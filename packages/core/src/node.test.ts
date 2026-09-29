@@ -10,32 +10,53 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Client } from "ssh2";
+import type { ConnectConfig } from "ssh2";
 import { NodeCollector, readPrivateKey } from "./node.ts";
-import { encryptSecret } from "./crypto.ts";
+import type { NodeSession, NodeTransport } from "./transport.ts";
 import type { NodeConfig } from "./types.ts";
 
-/** An ssh2 client that connects instantly and fails every command. */
-class DeadClient extends EventEmitter {
-  exec(_cmd: string, cb: (err: Error | null) => void): void {
-    process.nextTick(() => cb(new Error("All configured authentication methods failed")));
-  }
-  end(): void {}
-  connect(): void {
-    process.nextTick(() => this.emit("ready"));
+/** A session that comes up instantly and fails every command. */
+class DeadTransport implements NodeTransport {
+  connect(_auth: ConnectConfig): NodeSession {
+    const listeners: Record<string, ((...args: never[]) => void)[]> = {};
+    process.nextTick(() => {
+      for (const l of listeners.ready ?? []) l();
+    });
+    return {
+      on(event: "ready" | "error" | "close", listener: (...args: never[]) => void): void {
+        (listeners[event] ??= []).push(listener);
+      },
+      exec: () => Promise.reject(new Error("All configured authentication methods failed")),
+      withControl: () => Promise.reject(new Error("no control channel")),
+      end: (): void => {
+        for (const l of listeners.close ?? []) l();
+      },
+    };
   }
 }
 
 const started: NodeCollector[] = [];
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "sparktop-key-"));
+  writeFileSync(join(dir, "id_ed25519"), "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+});
 
 afterEach(() => {
   for (const c of started) c.stop();
   started.length = 0;
+  rmSync(dir, { recursive: true, force: true });
 });
 
+/*
+ * Auth is a key file rather than an encrypted password: the collector reads
+ * the key before the transport is ever consulted, and a password would make
+ * this file depend on SPARKTOP_SECRET being set by whichever test file happened
+ * to run first.
+ */
 function collector(): NodeCollector {
   const cfg: NodeConfig = {
     id: "n1",
@@ -44,11 +65,9 @@ function collector(): NodeCollector {
     username: "spark",
     enabled: true,
     addedAt: Date.now(),
-    passwordEnc: encryptSecret("secret"),
+    privateKeyPath: join(dir, "id_ed25519"),
   };
-  const c = new NodeCollector(cfg, { fastMs: 60_000, slowMs: 60_000 }, {
-    newClient: () => new DeadClient() as unknown as Client,
-  });
+  const c = new NodeCollector(cfg, { fastMs: 60_000, slowMs: 60_000 }, undefined, new DeadTransport());
   started.push(c);
   return c;
 }
@@ -81,16 +100,6 @@ describe("slow poll failures", () => {
     // status change per poll.
     expect(calls).toBe(1);
   });
-});
-
-let dir: string;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "sparktop-key-"));
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe("readPrivateKey", () => {

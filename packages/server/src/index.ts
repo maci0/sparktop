@@ -1060,13 +1060,13 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
           return err((e as Error).message);
         }
       }
-      }
-
-      return err("Not found", 404);
     }
 
-    return serveStatic(req, pathname);
+    return err("Not found", 404);
   }
+
+  return serveStatic(req, pathname);
+}
 
 function broadcastConfig(): void {
   history.prune(new Set(monitor.config.nodes.map((n) => n.id)));

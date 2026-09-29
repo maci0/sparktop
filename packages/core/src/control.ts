@@ -135,8 +135,12 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
       stream.stderr.on("data", (d: Buffer) => (stderr += errDecoder.push(d)));
       stream.on("exit", (code: number) => (exitCode = code));
       stream.on("error", (e: Error) => {
-        clearTimeout(timer);
-        reject(e);
+        /*
+         * Named like every other failure here. A bare "socket hang up" reaching
+         * the dashboard says a node misbehaved; what the operator needs is the
+         * command that was running when it did.
+         */
+        settle(() => reject(new Error(`Command failed: ${command} (${e.message})`)));
       });
       stream.on("close", () => {
         clearTimeout(timer);

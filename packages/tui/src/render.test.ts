@@ -63,7 +63,7 @@ function snapshot(nodeCount: number): ClusterSnapshot {
 }
 
 const state = (width: number, height: number): RenderState => ({
-  view: "overview", selected: -1, width, height, paused: false, history: new Map(),
+  view: "overview", selected: -1, width, height, paused: false, link: "live", history: new Map(),
 });
 
 const SIZES: [number, number][] = [
@@ -108,5 +108,21 @@ describe("what survives when space runs out", () => {
     for (const [w, h] of SIZES) {
       expect(render(snapshot(2), state(w, h))[0]).toContain("sparktop");
     }
+  });
+});
+
+describe("the header reports the state an operator has to act on", () => {
+  test("a lost upstream link is not left reading as a quiet cluster", () => {
+    const st = state(120, 30);
+    expect(render(snapshot(1), st)[0]).not.toContain("RECONNECTING");
+    expect(render(snapshot(1), { ...st, link: "connecting" })[0]).toContain("RECONNECTING");
+  });
+
+  test("pausing is reported, and outranks the lost link", () => {
+    const st = state(120, 30);
+    expect(render(snapshot(1), { ...st, paused: true })[0]).toContain("PAUSED");
+    const both = render(snapshot(1), { ...st, paused: true, link: "connecting" })[0];
+    expect(both).toContain("PAUSED");
+    expect(both).not.toContain("RECONNECTING");
   });
 });

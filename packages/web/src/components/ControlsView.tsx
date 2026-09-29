@@ -51,6 +51,8 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
   const [status, setStatus] = useState<ControlStatus | null>(null);
   const [images, setImages] = useState<Record<string, ImageRow[]>>({});
   const [pending, setPending] = useState<Pending | null>(null);
+  /** `nodeId|container` of the request in flight, so only that row waits. */
+  const [planning, setPlanning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Mirrors `busy` synchronously, for the double click that beats a re-render. */
   const running = useRef(false);
@@ -78,25 +80,41 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
 
   /** Ask the server what an action would do, without doing it. */
   async function previewAction(nodeId: string, container: string, action: "start" | "stop" | "restart") {
-    const r = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/container`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ container, action, dryRun: true }),
-    });
-    const d = (await r.json()) as { command?: string; error?: string };
-    if (d.error) return note(false, d.error);
-    setPending({ kind: "action", nodeId, container, action, command: d.command ?? "", requestId: crypto.randomUUID() });
+    const what = `${action[0]!.toUpperCase()}${action.slice(1)} ${container}`;
+    setPlanning(`${nodeId}|${container}`);
+    try {
+      const r = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/container`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ container, action, dryRun: true }),
+      });
+      const d = (await r.json()) as { command?: string; error?: string };
+      if (d.error || !r.ok) return note(false, `${what} — ${d.error ?? `Request failed (${r.status})`}`);
+      setPending({ kind: "action", nodeId, container, action, command: d.command ?? "", requestId: crypto.randomUUID() });
+    } catch (e) {
+      note(false, `${what} — ${(e as Error).message}`);
+    } finally {
+      setPlanning(null);
+    }
   }
 
   async function previewSwap(nodeId: string, container: string, image: string) {
-    const r = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/swap`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ container, image }),
-    });
-    const d = (await r.json()) as { plan?: SwapPlan; error?: string };
-    if (d.error || !d.plan) return note(false, d.error ?? "Could not build a plan");
-    setPending({ kind: "swap", nodeId, plan: d.plan, requestId: crypto.randomUUID() });
+    const what = `Swap ${container} to ${image}`;
+    setPlanning(`${nodeId}|${container}`);
+    try {
+      const r = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/swap`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ container, image }),
+      });
+      const d = (await r.json()) as { plan?: SwapPlan; error?: string };
+      if (d.error || !d.plan) return note(false, `${what} — ${d.error ?? "Could not build a plan"}`);
+      setPending({ kind: "swap", nodeId, plan: d.plan, requestId: crypto.randomUUID() });
+    } catch (e) {
+      note(false, `${what} — ${(e as Error).message}`);
+    } finally {
+      setPlanning(null);
+    }
   }
 
   async function confirm() {
@@ -208,6 +226,7 @@ SPARKTOP_TOKEN=...`}
           node={n}
           images={images[n.id]}
           enabled={status.enabled}
+          planning={planning}
           onLoadImages={() => loadImages(n.id)}
           onAction={(c, a) => previewAction(n.id, c, a)}
           onSwap={(c, img) => previewSwap(n.id, c, img)}
@@ -231,6 +250,7 @@ function NodeControls({
   node,
   images,
   enabled,
+  planning,
   onLoadImages,
   onAction,
   onSwap,
@@ -238,12 +258,12 @@ function NodeControls({
   node: NodeSnapshot;
   images: ImageRow[] | undefined;
   enabled: boolean;
+  planning: string | null;
   onLoadImages: () => void;
   onAction: (container: string, action: "start" | "stop" | "restart") => void;
   onSwap: (container: string, image: string) => void;
 }) {
   const [target, setTarget] = useState<string | null>(null);
-  const [image, setImage] = useState("");
 
   if (node.status !== "online") {
     return (
@@ -278,59 +298,65 @@ function NodeControls({
       {containers.length === 0 && <p className="px-4 py-3 text-[12px] text-ink-muted">No containers.</p>}
 
       <ul className="divide-y divide-[color:var(--border)]">
-        {containers.map((c) => (
-          <li key={c.id} className="px-4 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="h-2 w-2 flex-none rounded-full"
-                  style={{ background: c.state === "running" ? "var(--status-good)" : "var(--text-muted)" }}
-                />
-                <span className="truncate text-[12px] font-semibold text-ink">{c.name}</span>
-                {c.usesGpu && <Badge tone="accent">GPU</Badge>}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {c.state === "running" ? (
-                  <>
-                    <ActionButton disabled={!enabled} onClick={() => onAction(c.name, "restart")}>
-                      Restart
+        {containers.map((c) => {
+          const key = `${node.id}|${c.name}`;
+          const working = planning === key;
+          return (
+            <li key={c.id} className="px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2 w-2 flex-none rounded-full"
+                    style={{ background: c.state === "running" ? "var(--status-good)" : "var(--text-muted)" }}
+                  />
+                  <span className="truncate text-[12px] font-semibold text-ink">{c.name}</span>
+                  {c.usesGpu && <Badge tone="accent">GPU</Badge>}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {c.state === "running" ? (
+                    <>
+                      <ActionButton
+                        disabled={!enabled || working}
+                        onClick={() => onAction(c.name, "restart")}
+                      >
+                        {working ? "Planning…" : "Restart"}
+                      </ActionButton>
+                      <ActionButton disabled={!enabled || working} danger onClick={() => onAction(c.name, "stop")}>
+                        Stop
+                      </ActionButton>
+                    </>
+                  ) : (
+                    <ActionButton disabled={!enabled || working} onClick={() => onAction(c.name, "start")}>
+                      {working ? "Planning…" : "Start"}
                     </ActionButton>
-                    <ActionButton disabled={!enabled} danger onClick={() => onAction(c.name, "stop")}>
-                      Stop
-                    </ActionButton>
-                  </>
-                ) : (
-                  <ActionButton disabled={!enabled} onClick={() => onAction(c.name, "start")}>
-                    Start
+                  )}
+                  <ActionButton
+                    onClick={() => {
+                      setTarget(target === c.name ? null : c.name);
+                      if (!images) onLoadImages();
+                    }}
+                  >
+                    {target === c.name ? "Close" : "Change image"}
                   </ActionButton>
-                )}
-                <ActionButton
-                  onClick={() => {
-                    setTarget(target === c.name ? null : c.name);
-                    if (!images) onLoadImages();
-                  }}
-                >
-                  {target === c.name ? "Close" : "Change image"}
-                </ActionButton>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-0.5 truncate text-[11px] text-ink-muted" title={c.image}>
-              {shortImage(c.image)} · {c.status}
-            </div>
+              <div className="mt-0.5 truncate text-[11px] text-ink-muted" title={c.image}>
+                {shortImage(c.image)} · {c.status}
+              </div>
 
-            {target === c.name && (
-              <ImagePicker
-                container={c}
-                images={images}
-                value={image}
-                onChange={setImage}
-                enabled={enabled}
-                onSwap={() => image && onSwap(c.name, image)}
-              />
-            )}
-          </li>
-        ))}
+              {target === c.name && (
+                <ImagePicker
+                  container={c}
+                  images={images}
+                  enabled={enabled}
+                  planning={working}
+                  onSwap={(img) => onSwap(c.name, img)}
+                />
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
@@ -339,18 +365,24 @@ function NodeControls({
 function ImagePicker({
   container,
   images,
-  value,
-  onChange,
   enabled,
+  planning,
   onSwap,
 }: {
   container: DockerContainer;
   images: ImageRow[] | undefined;
-  value: string;
-  onChange: (v: string) => void;
   enabled: boolean;
-  onSwap: () => void;
+  planning: boolean;
+  onSwap: (image: string) => void;
 }) {
+  /*
+   * The reference belongs to the container it was typed for. Held above the
+   * list it survived a close and a reopen on a different row, so the operator
+   * planned a swap onto an image they could no longer see, against a container
+   * they had not chosen. Mounted per row, it starts empty every time.
+   */
+  const [image, setImage] = useState("");
+
   return (
     <div className="mt-2.5 rounded-lg border border-edge bg-surface-2 p-3">
       <label className="mb-1 block text-[11px] text-ink-secondary" htmlFor={`img-${container.id}`}>
@@ -359,8 +391,8 @@ function ImagePicker({
       <div className="flex flex-wrap gap-2">
         <input
           id={`img-${container.id}`}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
+          value={image}
+          onChange={(e) => setImage(e.target.value)}
           list={`imgs-${container.id}`}
           placeholder="repository:tag"
           className="min-w-[240px] flex-1 rounded-md border border-edge bg-surface-1 px-2.5 py-1.5 text-[12px] text-ink outline-none placeholder:text-ink-muted focus:border-[color:var(--accent)]"
@@ -373,12 +405,12 @@ function ImagePicker({
           ))}
         </datalist>
         <button
-          onClick={onSwap}
-          disabled={!value}
+          onClick={() => onSwap(image)}
+          disabled={!image || planning}
           className="cursor-pointer rounded-md px-3 py-1.5 text-[12px] font-medium text-on-accent disabled:cursor-not-allowed disabled:opacity-40"
           style={{ background: "var(--accent)" }}
         >
-          Plan swap
+          {planning ? "Planning…" : "Plan swap"}
         </button>
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">

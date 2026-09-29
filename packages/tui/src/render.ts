@@ -49,6 +49,12 @@ export interface RenderState {
   width: number;
   height: number;
   paused: boolean;
+  /**
+   * Whether frames are still arriving. A dropped upstream connection freezes
+   * the dashboard on its last snapshot, which is indistinguishable from a
+   * cluster that has simply gone quiet, so the header says which it is.
+   */
+  link: "live" | "connecting";
   history: Map<string, number[]>;
 }
 
@@ -147,7 +153,15 @@ function header(snap: ClusterSnapshot, st: RenderState, W: number): string[] {
   const vramPct = pctOf(t.vramUsedBytes, t.vramTotalBytes);
 
   const left = `${title} ${dim("│")} ${nodesTxt}`;
-  const right = st.paused ? C.warning("PAUSED") : dim(new Date(snap.ts).toLocaleTimeString());
+  /*
+   * Paused outranks a lost link: it is the state the operator chose, and it is
+   * the one they have to act on to leave.
+   */
+  const right = st.paused
+    ? C.warning("PAUSED")
+    : st.link === "connecting"
+      ? C.warning("RECONNECTING")
+      : dim(new Date(snap.ts).toLocaleTimeString());
   const line1 = padEnd(left, Math.max(0, W - visibleLength(right))) + right;
 
   const cells = [

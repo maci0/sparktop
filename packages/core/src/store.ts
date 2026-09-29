@@ -268,7 +268,7 @@ export class HistoryDb {
         for (const model of models) {
           seen.add(`${e.id}|${model}`);
           const open = openStmt.get(e.id, model);
-          const tps = e.decodeTokensPerSec ?? e.generationTokensPerSec ?? 0;
+          const tps = e.decodeTokensPerSec ?? 0;
 
           if (open && ts - open.last_seen_at <= RUN_GAP_MS) {
             update.run(
