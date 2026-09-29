@@ -585,7 +585,7 @@ function EndpointRow({ e }: { e: InferenceEndpoint }) {
           >
             Prefix hit
           </span>
-          <Meter value={e.promptCacheHitPct} tone="series-3" className="flex-1" />
+          <Meter label={`Prefix cache hit rate on ${e.nodeLabel}:${e.port}`} value={e.promptCacheHitPct} tone="series-3" className="flex-1" />
           <span className="tnum w-10 shrink-0 text-right text-[11px] text-ink-secondary">
             {e.promptCacheHitPct.toFixed(0)}%
           </span>
@@ -595,7 +595,7 @@ function EndpointRow({ e }: { e: InferenceEndpoint }) {
       {e.kvCachePct !== null && (
         <div className="mt-1.5 flex items-center gap-2">
           <span className="w-16 shrink-0 text-[11px] text-ink-muted">KV cache</span>
-          <Meter value={e.kvCachePct} tone={utilTone(e.kvCachePct)} className="flex-1" />
+          <Meter label={`KV cache use on ${e.nodeLabel}:${e.port}`} value={e.kvCachePct} tone={utilTone(e.kvCachePct)} className="flex-1" />
           <span className="tnum w-10 shrink-0 text-right text-[11px] text-ink-secondary">
             {e.kvCachePct.toFixed(0)}%
           </span>

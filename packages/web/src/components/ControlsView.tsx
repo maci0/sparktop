@@ -7,9 +7,10 @@
  * and a mis-click costs someone's in-flight work.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { DockerContainer, NodeSnapshot } from "@sparktop/core";
 import { shortImage } from "@sparktop/core";
+import { useModalFocus } from "../lib/useModalFocus";
 import { Badge, Card } from "./primitives";
 
 interface ControlStatus {
@@ -386,7 +387,7 @@ function ActionButton({
       title={disabled ? "Control operations are disabled on the server" : undefined}
       className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         danger
-          ? "border-[color:var(--status-critical)] text-[color:var(--status-critical)] enabled:hover:bg-[color:var(--status-critical)] enabled:hover:text-white"
+          ? "border-[color:var(--status-critical)] text-[color:var(--status-critical-ink)] enabled:hover:bg-[color:var(--status-critical)] enabled:hover:text-white"
           : "border-edge bg-surface-2 text-ink-secondary enabled:hover:bg-surface-hover enabled:hover:text-ink"
       }`}
     >
@@ -415,23 +416,33 @@ function ConfirmDialog({
     ? `Change ${pending.plan.container} to ${pending.plan.toImage}`
     : `${pending.action[0]!.toUpperCase()}${pending.action.slice(1)} ${pending.container}`;
 
-  // Escape backs out, matching the settings panel. While the command is
-  // running the dialog stays put: closing it would leave the operator unsure
-  // whether the action was sent.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  // Escape backs out and Tab stays inside the panel, matching the settings
+  // panel. While the command is running the dialog stays put: closing it would
+  // leave the operator unsure whether the action was sent.
+  const dismiss = useCallback(() => {
+    if (!busy) onCancel();
   }, [busy, onCancel]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descId = useId();
+  useModalFocus(true, dismiss, panelRef);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/45" onClick={busy ? undefined : onCancel} aria-hidden="true" />
-      <div className="relative max-h-[85vh] w-full max-w-[620px] overflow-y-auto rounded-xl border border-edge bg-surface-1 p-4 shadow-2xl">
-        <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
-        <p className="mt-1 text-[12px] text-ink-secondary">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        className="relative max-h-[85vh] w-full max-w-[620px] overflow-y-auto rounded-xl border border-edge bg-surface-1 p-4 shadow-2xl outline-none"
+      >
+        <h2 id={titleId} className="text-[14px] font-semibold text-ink">
+          {title}
+        </h2>
+        <p id={descId} className="mt-1 text-[12px] text-ink-secondary">
           This runs on the node and will interrupt anything the container is currently serving.
         </p>
 

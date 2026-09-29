@@ -139,7 +139,7 @@ export function Setup({
             "Add a node"
           ) : (
             <>
-              Welcome to spark<span style={{ color: "var(--accent)" }}>top</span>
+              Welcome to spark<span style={{ color: "var(--accent-ink)" }}>top</span>
             </>
           )}
         </h1>

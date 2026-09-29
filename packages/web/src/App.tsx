@@ -50,6 +50,9 @@ export default function App() {
   return (
     <DensityContext.Provider value={layout.density}>
       <div className="min-h-full">
+        <a className="skip-link" href="#main">
+          Skip to dashboard
+        </a>
         <Header
           conn={conn}
           staleMs={staleMs}
@@ -59,7 +62,11 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        <main className={`mx-auto flex max-w-[1800px] flex-col ${gap} px-4 pb-16 pt-3 xl:pl-10`}>
+        <main
+          id="main"
+          tabIndex={-1}
+          className={`mx-auto flex max-w-[1800px] flex-col ${gap} px-4 pb-16 pt-3 outline-none xl:pl-10`}
+        >
           {!snapshot ? (
             <Card>
               <p className="py-12 text-center text-sm text-ink-muted">
@@ -163,9 +170,9 @@ function Header({
         three-column grid.
       */}
       <div className="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 xl:pl-10">
-        <span className="order-1 text-[17px] font-bold tracking-tight text-ink">
-          spark<span style={{ color: "var(--accent)" }}>top</span>
-        </span>
+        <h1 className="order-1 text-[17px] font-bold tracking-tight text-ink">
+          spark<span style={{ color: "var(--accent-ink)" }}>top</span>
+        </h1>
 
         {/* Cluster totals live in the header rather than as a section: it is a
             one-line summary, and this keeps the node cards at the top. */}
@@ -267,7 +274,7 @@ function SummaryStrip({ snap }: { snap: ClusterSnapshot }) {
           <div className="mt-0.5 flex items-center gap-2">
             <span className="flex-none text-[10px] text-ink-muted">{i.sub}</span>
             {i.pct !== undefined && (
-              <Meter value={i.pct} tone={i.tone ?? "accent"} className="min-w-0 flex-1" />
+              <Meter label={`${i.label} utilisation`} value={i.pct} tone={i.tone ?? "accent"} className="min-w-0 flex-1" />
             )}
           </div>
         </div>
@@ -294,10 +301,7 @@ function AlertToasts({ warnings }: { warnings: ClusterWarning[] }) {
   if (!shown.length) return null;
 
   return (
-    <div
-      className="pointer-events-none fixed bottom-4 right-4 z-40 flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2"
-      aria-live="polite"
-    >
+    <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2">
       {shown.map((w) => {
         const s = SEVERITY[w.severity];
         return (

@@ -6,7 +6,7 @@
  * detail.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { HistoryPayload, NodeSnapshot } from "@sparktop/core";
 import {
   fmtBps,
@@ -68,6 +68,10 @@ export function NodeCard({
     ["hardware", "Hardware"],
   ] as const;
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const tabId = (id: string) => `${nodeDomId(node)}-tab-${id}`;
+  const panelId = (id: string) => `${nodeDomId(node)}-panel-${id}`;
+
   return (
     <Card
       title={
@@ -108,7 +112,7 @@ export function NodeCard({
       <div className="grid grid-cols-2 gap-4 border-b border-edge p-4 sm:grid-cols-4">
         <div>
           <Stat label="GPU" value={fmtPct(gpu?.utilPct ?? 0)} sub={gpu?.name ?? "—"} />
-          <Meter value={gpu?.utilPct ?? 0} tone={utilTone(gpu?.utilPct ?? 0)} className="mt-2" />
+          <Meter label={`GPU utilisation on ${node.label}`} value={gpu?.utilPct ?? 0} tone={utilTone(gpu?.utilPct ?? 0)} className="mt-2" />
         </div>
         <div>
           <Stat
@@ -116,11 +120,11 @@ export function NodeCard({
             value={gpu ? fmtBytes(gpu.vramUsedBytes) : "—"}
             sub={gpu ? `of ${fmtBytes(gpu.vramTotalBytes)}${gpu.unifiedMemory ? " unified" : ""}` : undefined}
           />
-          <Meter value={vramPct} tone={utilTone(vramPct)} className="mt-2" />
+          <Meter label={`VRAM used on ${node.label}`} value={vramPct} tone={utilTone(vramPct)} className="mt-2" />
         </div>
         <div>
           <Stat label="CPU" value={fmtPct(node.cpu.usagePct)} sub={`${node.cpu.cores} cores · ${node.cpu.freqMhz} MHz`} />
-          <Meter value={node.cpu.usagePct} tone={utilTone(node.cpu.usagePct)} className="mt-2" />
+          <Meter label={`CPU utilisation on ${node.label}`} value={node.cpu.usagePct} tone={utilTone(node.cpu.usagePct)} className="mt-2" />
         </div>
         <div>
           <Stat
@@ -128,7 +132,7 @@ export function NodeCard({
             value={fmtTemp(node.thermal.maxC)}
             sub={`${fmtWatts(gpu?.powerDrawW)} · up ${fmtDuration(node.info.uptimeSec)}`}
           />
-          <Meter value={node.thermal.maxC ?? 0} max={100} tone={tempTone(node.thermal.maxC)} className="mt-2" />
+          <Meter label={`Peak temperature on ${node.label}`} value={node.thermal.maxC ?? 0} max={100} tone={tempTone(node.thermal.maxC)} className="mt-2" />
         </div>
       </div>
 
@@ -163,12 +167,41 @@ export function NodeCard({
         />
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-edge px-2 pt-2" role="tablist">
+      <div
+        className="flex gap-1 overflow-x-auto border-b border-edge px-2 pt-2"
+        role="tablist"
+        aria-label={`${node.label} detail`}
+        onKeyDown={(e) => {
+          // Roving focus, per the tablist pattern: arrows move between tabs and
+          // activate as they go, so the panel below follows the focused tab.
+          const order = tabs.map(([id]) => id);
+          const at = order.indexOf(tab);
+          const next =
+            e.key === "ArrowRight"
+              ? order[(at + 1) % order.length]
+              : e.key === "ArrowLeft"
+                ? order[(at - 1 + order.length) % order.length]
+                : e.key === "Home"
+                  ? order[0]
+                  : e.key === "End"
+                    ? order[order.length - 1]
+                    : null;
+          if (next === undefined || next === null) return;
+          e.preventDefault();
+          setTab(next);
+          listRef.current?.querySelector<HTMLButtonElement>(`#${CSS.escape(tabId(next))}`)?.focus();
+        }}
+        ref={listRef}
+      >
         {tabs.map(([id, label]) => (
           <button
             key={id}
             role="tab"
+            id={tabId(id)}
             aria-selected={tab === id}
+            aria-controls={panelId(id)}
+            // Only the selected tab is in the tab order; arrows reach the rest.
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
             className={`whitespace-nowrap rounded-t-md px-3 py-1.5 text-[12px] font-medium transition-colors ${
               tab === id
@@ -179,9 +212,15 @@ export function NodeCard({
             {label}
           </button>
         ))}
-      </nav>
+      </div>
 
-      <div className="p-4">
+      <div
+        id={panelId(tab)}
+        role="tabpanel"
+        aria-labelledby={tabId(tab)}
+        tabIndex={0}
+        className="p-4"
+      >
         {tab === "gpu" && <OverviewTab node={node} memPct={memPct} />}
         {tab === "processes" && <ProcessTab node={node} />}
         {tab === "containers" && <ContainerTab node={node} />}
@@ -242,7 +281,7 @@ function OverviewTab({ node, memPct }: { node: NodeSnapshot; memPct: number }) {
     <div className="grid gap-5 sm:grid-cols-2">
       <div className="space-y-3">
         <Row label="System memory" value={`${fmtBytes(node.memory.usedBytes)} / ${fmtBytes(node.memory.totalBytes)}`} />
-        <Meter value={memPct} tone={utilTone(memPct)} />
+        <Meter label={`System memory used on ${node.label}`} value={memPct} tone={utilTone(memPct)} />
         <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
           <Row label="Cached" value={fmtBytes(node.memory.cachedBytes)} />
           <Row label="Swap" value={`${fmtBytes(node.memory.swapUsedBytes)} / ${fmtBytes(node.memory.swapTotalBytes)}`} />
@@ -287,7 +326,7 @@ function OverviewTab({ node, memPct }: { node: NodeSnapshot; memPct: number }) {
                 <span className="w-28 shrink-0 truncate font-medium text-ink" title={d.device}>
                   {d.mount}
                 </span>
-                <Meter value={pct} tone={utilTone(pct)} className="flex-1" />
+                <Meter label={`Disk used on ${d.mount}`} value={pct} tone={utilTone(pct)} className="flex-1" />
                 <span className="tnum w-36 shrink-0 text-right text-ink-secondary">
                   {fmtBytes(d.usedBytes)} / {fmtBytes(d.totalBytes)} ({pct.toFixed(0)}%)
                 </span>
@@ -336,7 +375,7 @@ function ProcessTab({ node }: { node: NodeSnapshot }) {
               <td className="py-2 pr-3">
                 <div className="flex items-center gap-2">
                   <span className="tnum w-20 font-medium text-ink">{fmtBytes(p.vramBytes)}</span>
-                  <Meter value={pctOf(p.vramBytes, total)} className="w-16" />
+                  <Meter label={`VRAM share held by ${p.name}`} value={pctOf(p.vramBytes, total)} className="w-16" />
                 </div>
               </td>
               <td className="tnum py-2 pr-3 text-ink-secondary">
@@ -544,7 +583,7 @@ function ClockRow({ gpu }: { gpu: NonNullable<NodeSnapshot["gpu"]> }) {
   const pct = max ? (gpu.smClockMhz / max) * 100 : null;
   const declared = gpu.throttleReasons?.reasons.filter((r) => r !== "idle") ?? [];
   const low = pct !== null && pct < 60 && gpu.utilPct >= 50;
-  const tone = !low ? "text-ink" : declared.length ? "text-[color:var(--status-warning)]" : "text-[color:var(--status-critical)]";
+  const tone = !low ? "text-ink" : declared.length ? "text-[color:var(--status-warning-ink)]" : "text-[color:var(--status-critical-ink)]";
 
   return (
     <div className="flex items-baseline justify-between gap-3 text-[12px]">
@@ -580,3 +619,8 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export { Sparkline, LegendItem };
+
+/** DOM id prefix for a node card's tab widgets; node ids are already unique. */
+function nodeDomId(node: NodeSnapshot): string {
+  return `node-${node.id}`;
+}

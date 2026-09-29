@@ -2,9 +2,10 @@
  * Settings panel: appearance, dashboard layout, and the configured nodes.
  */
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { ClusterSnapshot, PublicNodeConfig } from "@sparktop/core";
 import { SECTIONS, type useLayout } from "../lib/useLayout";
+import { useModalFocus } from "../lib/useModalFocus";
 import { SegmentedControl } from "./primitives";
 import { UpdatePanel } from "./RunsView";
 import type { ThemeChoice } from "../lib/theme";
@@ -24,26 +25,21 @@ interface Props {
 export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, intervals, onAddNode }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Escape closes, and focus moves into the panel so keyboard users are not
-  // stranded behind the overlay.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    panelRef.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  // Escape closes, Tab stays inside the panel, and focus lands on the first
+  // control rather than the panel's container.
+  useModalFocus(open, onClose, panelRef);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Settings">
+    <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/35 backdrop-blur-[1px]" onClick={onClose} aria-hidden="true" />
 
       <div
         ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
         tabIndex={-1}
         className="relative flex h-full w-full max-w-[420px] flex-col overflow-y-auto border-l border-edge bg-surface-1 shadow-2xl outline-none"
       >
@@ -62,6 +58,7 @@ export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, i
           <Group title="Appearance">
             <Field label="Theme">
               <SegmentedControl
+                ariaLabel="Theme"
                 value={theme}
                 options={[
                   ["light", "Light"],
@@ -73,6 +70,7 @@ export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, i
             </Field>
             <Field label="Density">
               <SegmentedControl
+                ariaLabel="Density"
                 value={layout.density}
                 options={[
                   ["comfortable", "Comfortable"],
@@ -205,7 +203,9 @@ function Group({ title, note, children }: { title: string; note?: string; childr
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-3">
-      <div className="mb-1 text-[12px] text-ink-secondary">{label}</div>
+      <div className="mb-1 text-[12px] text-ink-secondary">
+        {label}
+      </div>
       {children}
     </div>
   );

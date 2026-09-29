@@ -542,7 +542,7 @@ function TopologyNode({
           y={NH - 9}
           textAnchor="end"
           className="tnum"
-          style={{ fontSize: 9, fill: n.thermal.maxC >= 90 ? "var(--status-warning)" : "var(--text-muted)" }}
+          style={{ fontSize: 9, fill: n.thermal.maxC >= 90 ? "var(--status-warning-ink)" : "var(--text-muted)" }}
         >
           {n.thermal.maxC.toFixed(0)}°C
         </text>
@@ -702,7 +702,7 @@ function LinkTable({ links }: { links: FabricLink[] }) {
               <td className="tnum px-3 py-2.5 font-medium text-ink">{fmtGbps(l.bToAGbps)}</td>
               <td className="px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <Meter value={l.utilPct} tone={l.utilPct >= 80 ? "warning" : "accent"} className="w-20" />
+                  <Meter label={`Bandwidth used on the ${l.a.nodeLabel} to ${l.b.nodeLabel} link`} value={l.utilPct} tone={l.utilPct >= 80 ? "warning" : "accent"} className="w-20" />
                   <span className="tnum text-[11px] text-ink-secondary">{l.utilPct.toFixed(1)}%</span>
                 </div>
               </td>

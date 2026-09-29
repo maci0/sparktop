@@ -19,7 +19,10 @@
 
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
-  --text-muted: #898781;
+  /* 4.7:1 on --surface-2 and 5.4:1 on --surface-1. The muted step is still
+     muted, but the previous #898781 sat at 3.5:1 and failed 1.4.3 everywhere it
+     was used, which is nearly every 10-11px label on the dashboard. */
+  --text-muted: #6a6862;
 
   --border: rgba(11, 11, 11, 0.11);
   --grid: #dcdfd8;
@@ -53,6 +56,21 @@
   --accent: #5c8f00;
   --accent-strong: #4f7c00;
   --on-accent: #ffffff;
+
+  /*
+   * Text steps for the status and accent hues.
+   *
+   * The status fills above are chosen to sit on a surface as a dot, a meter
+   * fill or a chip background, where only 3:1 is asked of them (1.4.11). Set as
+   * type they fail badly: --status-warning at 11px is 1.5:1 on --surface-2.
+   * These darker siblings carry the same hue at 4.5:1 or better, so severity
+   * keeps its colour without becoming unreadable.
+   */
+  --focus-ring: #3f6400;
+  --accent-ink: #3f6400;
+  --status-good-ink: #077007;
+  --status-warning-ink: #8a5a00;
+  --status-critical-ink: #b32e2e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -84,6 +102,12 @@
     --accent: #76b900;
     --accent-strong: #8fd400;
     --on-accent: #0a1206;
+
+    --focus-ring: #76b900;
+    --accent-ink: #76b900;
+    --status-good-ink: #0ca30c;
+    --status-warning-ink: #fab219;
+    --status-critical-ink: #e56a6a;
   }
 }
 
@@ -115,6 +139,12 @@
   --accent: #76b900;
   --accent-strong: #8fd400;
   --on-accent: #0a1206;
+
+  --focus-ring: #76b900;
+  --accent-ink: #76b900;
+  --status-good-ink: #0ca30c;
+  --status-warning-ink: #fab219;
+  --status-critical-ink: #e56a6a;
 }
 
 /* Expose tokens to Tailwind so utilities like bg-surface-1 exist. */
@@ -129,10 +159,13 @@
   --color-edge: var(--border);
   --color-grid: var(--grid);
   --color-axis: var(--axis);
-  --color-good: var(--status-good);
-  --color-warning: var(--status-warning);
+  /* `good`/`warning`/`critical` resolve to the text steps: a Tailwind color
+     used with `text-` is type, and only ever with `bg-` is a fill. Callers
+     that need the fill read var(--status-good) and friends directly. */
+  --color-good: var(--status-good-ink);
+  --color-warning: var(--status-warning-ink);
   --color-serious: var(--status-serious);
-  --color-critical: var(--status-critical);
+  --color-critical: var(--status-critical-ink);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-on-accent: var(--on-accent);
@@ -161,6 +194,46 @@ body {
 /* Columns of figures must align; standalone values keep proportional figures. */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Focus ring.
+ *
+ * Every interactive control in the app inherits this one rule, so removing a
+ * component's own outline can never silently remove its focus indicator. The
+ * ring is drawn with outline rather than box-shadow so it survives forced
+ * colors, and it is offset so it stays visible on a control that already has a
+ * border. 2px of accent against both surfaces clears 3:1 (1.4.11).
+ */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/*
+ * Skip link.
+ *
+ * Off-screen until focused, then pinned under the sticky header. Without it a
+ * keyboard user tabs through the header's controls on every page load.
+ */
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 60;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: top 120ms ease-out;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
 }
 
 /*

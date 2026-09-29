@@ -55,16 +55,23 @@ export function Card({
  *
  * Colour encodes severity, so it is paired with the numeric label beside it and
  * never carries the meaning alone.
+ *
+ * `label` names the meter for assistive tech. Without one the bar is hidden
+ * from the accessibility tree instead of exposed as an unnamed `role="meter"`,
+ * which is what every call site would otherwise produce; the figure printed
+ * next to it is the value a screen reader should get instead.
  */
 export function Meter({
   value,
   max = 100,
   tone = "accent",
+  label,
   className = "",
 }: {
   value: number;
   max?: number;
   tone?: "accent" | "good" | "warning" | "critical" | "series-2" | "series-3";
+  label?: string;
   className?: string;
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
@@ -89,10 +96,12 @@ export function Meter({
   return (
     <div
       className={`h-1.5 ${sized ? "" : "w-full"} overflow-hidden rounded-full bg-surface-2 ${className}`}
-      role="meter"
-      aria-valuenow={Math.round(pct)}
-      aria-valuemin={0}
-      aria-valuemax={100}
+      {...(label
+        ? { role: "meter", "aria-label": label, "aria-valuenow": Math.round(pct) }
+        : { "aria-hidden": true })}
+      aria-valuemin={label ? 0 : undefined}
+      aria-valuemax={label ? 100 : undefined}
+      aria-valuetext={label ? `${Math.round(pct)}%` : undefined}
     >
       <div
         className="h-full rounded-full transition-[width] duration-300 ease-out"
@@ -243,10 +252,10 @@ export function Badge({
 }) {
   const cls = {
     neutral: "bg-surface-2 text-ink-secondary",
-    good: "text-[color:var(--status-good)]",
-    warning: "text-[color:var(--status-warning)]",
-    critical: "text-[color:var(--status-critical)]",
-    accent: "text-[color:var(--accent)]",
+    good: "text-[color:var(--status-good-ink)]",
+    warning: "text-[color:var(--status-warning-ink)]",
+    critical: "text-[color:var(--status-critical-ink)]",
+    accent: "text-[color:var(--accent-ink)]",
   }[tone];
   const ring =
     tone === "neutral" ? "" : "bg-surface-2 ring-1 ring-inset ring-[color:var(--border)]";

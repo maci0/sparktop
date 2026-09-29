@@ -272,7 +272,7 @@ export function UpdatePanel() {
             <li key={`${i.nodeId}-${i.container}-${i.image}`} className="truncate text-[11px] text-ink-secondary">
               <span className="text-ink-muted">{i.container}</span>{" "}
               {i.updateAvailable ? (
-                <span style={{ color: "var(--status-warning)" }}>newer image available</span>
+                <span style={{ color: "var(--status-warning-ink)" }}>newer image available</span>
               ) : (
                 <span className="text-ink-muted">{i.error ?? "current"}</span>
               )}
