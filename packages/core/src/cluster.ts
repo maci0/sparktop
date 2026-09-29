@@ -590,6 +590,11 @@ function rollUp(nodes: NodeSnapshot[]): ClusterSnapshot["totals"] {
    * twice — behind a proxy, or bound to two ports — where both would report
    * byte-identical cumulative totals. Identical model list *and* identical
    * lifetime token count is not a coincidence, so those fold into one.
+   *
+   * Scoped to the node, because the two cases are only distinguishable there.
+   * Two independent servers that happen to serve the same model and have not
+   * served a request yet both read zero, and folding those would drop a whole
+   * replica from the fleet's totals; a proxy sits on the machine it fronts.
    */
   const countedServices = new Set<string>();
   for (const n of online) {
@@ -597,8 +602,8 @@ function rollUp(nodes: NodeSnapshot[]): ClusterSnapshot["totals"] {
       inferenceEndpoints++;
       const fingerprint =
         e.generationTokensTotal !== null
-          ? `${[...e.models].sort().join("|")}@${e.generationTokensTotal}@${e.requestsFinishedTotal ?? ""}`
-          : `${e.id}`;
+          ? `${n.id}|${[...e.models].sort().join("|")}@${e.generationTokensTotal}@${e.requestsFinishedTotal ?? ""}`
+          : e.id;
       if (countedServices.has(fingerprint)) continue;
       countedServices.add(fingerprint);
       tokensPerSec += e.generationTokensPerSec ?? 0;

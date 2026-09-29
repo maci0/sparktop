@@ -74,8 +74,22 @@ if (envNodes.length) {
   config.nodes = config.nodes.filter((n) => !envHosts.has(`${n.username}@${n.host}:${n.port}`)).concat(envNodes);
 }
 
-if (process.env.SPARKTOP_FAST_MS) config.fastIntervalMs = Number(process.env.SPARKTOP_FAST_MS);
-if (process.env.SPARKTOP_SLOW_MS) config.slowIntervalMs = Number(process.env.SPARKTOP_SLOW_MS);
+/**
+ * Take an interval from the environment only when it is one.
+ *
+ * `Number()` on a typo gives NaN, and `setTimeout(NaN)` fires on every tick, so
+ * a misspelled interval would turn the collector into a tight loop against every
+ * node. Anything that is not a positive finite number leaves the default alone.
+ */
+const intervalFromEnv = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const ms = Number(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : fallback;
+};
+
+config.fastIntervalMs = intervalFromEnv("SPARKTOP_FAST_MS", config.fastIntervalMs);
+config.slowIntervalMs = intervalFromEnv("SPARKTOP_SLOW_MS", config.slowIntervalMs);
 
 const history = new HistoryStore(config.historySize);
 const monitor = new ClusterMonitor(config);

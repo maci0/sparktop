@@ -14,7 +14,7 @@ import { buildClusterSnapshot, inferJobs, newAnalysisState, pairFabricPorts } fr
 import { loadConfig } from "./config.ts";
 import { encryptSecret, decryptSecret, safeEqual } from "./crypto.ts";
 import { fmtBps, fmtBytes, fmtDuration, fmtGbps, shortImage } from "./format.ts";
-import type { DockerContainer, FabricPort, NodeSnapshot, GpuMetrics } from "./types.ts";
+import type { DockerContainer, FabricPort, InferenceEndpoint, NodeSnapshot, GpuMetrics } from "./types.ts";
 
 function port(over: Partial<FabricPort> = {}): FabricPort {
   const base = buildPort(over);
@@ -352,6 +352,44 @@ describe("roll-ups", () => {
     expect(t.nodes).toBe(2);
     expect(t.nodesOnline).toBe(1);
     expect(t.cpuCores).toBe(20);
+  });
+
+  test("folds one server reachable on two ports into a single count", () => {
+    const served = (port: number, rest: Partial<InferenceEndpoint> = {}) => ({
+      id: `a:${port}`, nodeId: "a", nodeLabel: "a", port, engine: "vllm" as const, engineLabel: "vLLM",
+      models: ["m"], reachable: true, requestsRunning: 1, requestsWaiting: 0, requestsFinishedTotal: 7,
+      promptTokensTotal: 100, generationTokensTotal: 40, kvCachePct: 5,
+      decodeTokensPerSec: 20, prefillTokensPerSec: 100, generationTokensPerSec: 20, promptTokensPerSec: 100,
+      prefillComputedTokensPerSec: 10, promptCacheHitPct: 90, promptCachedTokensTotal: 900,
+      ttftMs: null, itlMs: null, e2eMs: null, prefillMs: null, decodeMs: null, queueMs: null,
+      latencyBasis: "window" as const, ttftP50Ms: null, ttftP99Ms: null, itlP50Ms: null, e2eP50Ms: null,
+      speculativeAcceptancePct: null, speculativeAcceptedLength: null, ssObserved: false,
+      ...rest,
+    } as InferenceEndpoint);
+    const t = buildClusterSnapshot([node("a", [], { inference: [served(8000), served(8888)] })]).totals;
+    expect(t.inferenceEndpoints).toBe(2);
+    expect(t.tokensPerSec).toBe(20);
+    expect(t.requestsRunning).toBe(1);
+  });
+
+  test("keeps two idle replicas of one model on different nodes", () => {
+    const served = (id: string, port: number, rest: Partial<InferenceEndpoint> = {}) => ({
+      id: `${id}:${port}`, nodeId: id, nodeLabel: id, port, engine: "vllm" as const, engineLabel: "vLLM",
+      models: ["m"], reachable: true, requestsRunning: 2, requestsWaiting: 1, requestsFinishedTotal: 0,
+      promptTokensTotal: 0, generationTokensTotal: 0, kvCachePct: 0,
+      decodeTokensPerSec: 0, prefillTokensPerSec: 0, generationTokensPerSec: 0, promptTokensPerSec: 0,
+      prefillComputedTokensPerSec: 0, promptCacheHitPct: 0, promptCachedTokensTotal: 0,
+      ttftMs: null, itlMs: null, e2eMs: null, prefillMs: null, decodeMs: null, queueMs: null,
+      latencyBasis: "window" as const, ttftP50Ms: null, ttftP99Ms: null, itlP50Ms: null, e2eP50Ms: null,
+      speculativeAcceptancePct: null, speculativeAcceptedLength: null, ssObserved: false,
+      ...rest,
+    } as InferenceEndpoint);
+    const t = buildClusterSnapshot([
+      node("a", [], { inference: [served("a", 8888)] }),
+      node("b", [], { inference: [served("b", 8888)] }),
+    ]).totals;
+    expect(t.requestsRunning).toBe(4);
+    expect(t.requestsWaiting).toBe(2);
   });
 });
 
