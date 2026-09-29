@@ -98,6 +98,27 @@ function ratePerSec(prev: Sample | undefined, value: number, t: number): number 
 /** IB `port_rcv_data`/`port_xmit_data` count 4-octet words, not bytes. */
 const IB_WORD_BYTES = 4;
 
+/**
+ * Read the private key a node is reached with, reporting a failure without the
+ * path.
+ *
+ * `readFile` quotes the path in its error, and that message becomes the node's
+ * `error`, which is broadcast to every dashboard client and written to the
+ * server log. A key filed under an operator's home directory carries the
+ * account name and the layout of that machine with it, and neither belongs in a
+ * fleet snapshot anyone can read. The errno is kept, because it is what tells a
+ * missing mount from an unreadable file, and the log line and node card already
+ * name the entry that failed.
+ */
+export async function readPrivateKey(path: string): Promise<Buffer> {
+  try {
+    return await readFile(path);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    throw new Error(`Cannot read the private key: ${typeof code === "string" ? code : "unreadable"}`);
+  }
+}
+
 const IDLE_BPS_THRESHOLD = 1_000_000; // 1 MB/s — below this a link reads as idle.
 
 /** How far back latency means look. Wide enough to contain completed requests. */
@@ -325,7 +346,7 @@ export class NodeCollector extends EventEmitter {
       hostVerifier: hostKeyVerifier(this.cfg.host, this.cfg.port ?? 22),
     };
     if (this.cfg.privateKeyPath) {
-      base.privateKey = await readFile(this.cfg.privateKeyPath);
+      base.privateKey = await readPrivateKey(this.cfg.privateKeyPath);
       if (this.cfg.passphraseEnc) base.passphrase = decryptSecret(this.cfg.passphraseEnc);
     } else if (this.cfg.passwordEnc) {
       base.password = decryptSecret(this.cfg.passwordEnc);

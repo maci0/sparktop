@@ -8,10 +8,13 @@
  * like one that is healthy.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Client } from "ssh2";
-import { NodeCollector } from "./node.ts";
+import { NodeCollector, readPrivateKey } from "./node.ts";
 import { encryptSecret } from "./crypto.ts";
 import type { NodeConfig } from "./types.ts";
 
@@ -77,5 +80,33 @@ describe("slow poll failures", () => {
     // reported; the slow tier's failure adds a line rather than a second
     // status change per poll.
     expect(calls).toBe(1);
+  });
+});
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "sparktop-key-"));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("readPrivateKey", () => {
+  test("returns the key file's bytes", async () => {
+    const path = join(dir, "id_ed25519");
+    writeFileSync(path, "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    expect((await readPrivateKey(path)).toString("utf8")).toContain("OPENSSH PRIVATE KEY");
+  });
+
+  test("a missing key reports the errno and not the path", async () => {
+    // The path reaches every dashboard client and the server log through the
+    // node's error state, and a home directory in it names the account owner.
+    const path = join(dir, "operator-home", ".ssh", "id_ed25519");
+    const error = await readPrivateKey(path).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Cannot read the private key: ENOENT");
+    expect((error as Error).message).not.toContain(dir);
   });
 });
