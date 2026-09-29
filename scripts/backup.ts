@@ -1,0 +1,113 @@
+#!/usr/bin/env bun
+/**
+ * Backup and restore from the command line.
+ *
+ *   bun scripts/backup.ts                       # back up to ./backups
+ *   bun scripts/backup.ts --dest /mnt/nas/sparktop
+ *   bun scripts/backup.ts --keep 30
+ *   bun scripts/backup.ts --restore             # newest backup under --dest
+ *   bun scripts/backup.ts --restore /mnt/nas/sparktop/sparktop-2026-09-29_10-00-00
+ *   bun scripts/backup.ts --verify              # check the newest backup only
+ *
+ * The destination defaults to $SPARKTOP_BACKUP_DIR, then to ./backups. In the
+ * container both the store and the backups are volumes:
+ *
+ *   docker compose exec sparktop bun run backup
+ *
+ * Exits non-zero on any failure, so a cron entry or a container health hook
+ * notices a missed or broken backup instead of leaving it for the incident.
+ * `--restore` refuses to overwrite a live store without `--force`, and
+ * sparktop must be stopped for the duration: a server writing to the file while
+ * it is replaced is how a restore turns into a second loss.
+ */
+
+import { existsSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { backup, latestBackup, readManifest, restore, BACKUP_DB_NAME } from "@sparktop/core";
+
+const repo = resolve(import.meta.dir, "..");
+const usage = `usage: bun scripts/backup.ts [--dest <dir>] [--keep <n>]
+       bun scripts/backup.ts --restore [<dir>] [--force]
+       bun scripts/backup.ts --verify [<dir>]
+
+  --dest <dir>   where backups live (default: ./backups)
+  --keep <n>     backups to retain (default: 14)
+  --restore      restore into the live config and data paths
+  --verify       read the newest backup back and report, changing nothing
+  --force        overwrite an existing live store
+`;
+
+/** Options take a value; the first bare argument names a backup directory. */
+const FLAGS_WITH_VALUE = new Set(["--dest", "--keep"]);
+const args = process.argv.slice(2);
+const opts = new Map<string, string>();
+const positional: string[] = [];
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i]!;
+  if (!arg.startsWith("--")) {
+    positional.push(arg);
+    continue;
+  }
+  if (!FLAGS_WITH_VALUE.has(arg)) {
+    opts.set(arg, "1");
+    continue;
+  }
+  const v = args[++i];
+  if (v === undefined || v.startsWith("--")) throw new Error(`${arg} needs a value`);
+  opts.set(arg, v);
+}
+
+if (opts.has("--help") || opts.has("-h")) {
+  console.log(usage);
+  process.exit(0);
+}
+
+const flag = (name: string): boolean => opts.has(name);
+const value = (name: string): string | undefined => opts.get(name);
+
+const dest = resolve(value("--dest") ?? process.env.SPARKTOP_BACKUP_DIR ?? join(repo, "backups"));
+const keep = Number(value("--keep") ?? 14);
+if (!Number.isInteger(keep) || keep < 1) throw new Error("--keep must be a positive integer");
+
+const target = positional[0];
+const mode = flag("--verify") ? "verify" : flag("--restore") ? "restore" : "backup";
+
+try {
+  if (flag("--verify")) {
+    const dir = resolve(target ?? latestBackup(dest) ?? "");
+    if (!target && !existsSync(dir)) throw new Error(`No backup found under ${dest}`);
+    const manifest = readManifest(dir);
+    // restore() into a scratch pair proves the files load; discard afterwards.
+    const scratch = `${dir}.verify`;
+    const result = restore(dir, { dataPath: join(scratch, "sparktop.db"), configPath: join(scratch, "nodes.json") });
+    rmSync(scratch, { recursive: true, force: true });
+    console.log(`ok  ${dir}`);
+    console.log(`    taken ${manifest.createdAt}`);
+    for (const f of manifest.files) console.log(`    ${f.name}  ${f.bytes} bytes  ${f.sha256.slice(0, 12)}`);
+    for (const s of result.skipped) console.log(`    not restored: ${s}`);
+    process.exit(0);
+  }
+
+  if (flag("--restore")) {
+    const dir = resolve(target ?? latestBackup(dest) ?? "");
+    if (!target && !existsSync(dir)) throw new Error(`No backup found under ${dest}`);
+    const result = restore(dir, { force: flag("--force") });
+    console.log(`restored from ${dir}`);
+    for (const p of result.restored) console.log(`  ${p}`);
+    for (const s of result.skipped) console.log(`  not present in this backup: ${s}`);
+    console.log("  start sparktop and check /api/runs for the restored history");
+    process.exit(0);
+  }
+
+  const result = backup({ destDir: dest, keep });
+  console.log(`backed up to ${result.dir}`);
+  for (const f of result.manifest.files) console.log(`  ${f.name}  ${f.bytes} bytes  ${f.sha256.slice(0, 12)}`);
+  for (const s of result.skipped) console.log(`  not present: ${s}`);
+  if (result.manifest.files.some((f) => f.name === BACKUP_DB_NAME)) {
+    console.log("  reopened and checked: the copy loads and holds every row the source did");
+  }
+  process.exit(0);
+} catch (err) {
+  console.error(`${mode} failed: ${(err as Error).message}`);
+  process.exit(1);
+}

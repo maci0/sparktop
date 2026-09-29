@@ -14,7 +14,9 @@
  *
  * Storage is deliberately modest: samples are written at a coarse interval and
  * both tables are pruned to a retention window, so the file reaches a steady
- * size and stays there.
+ * size and stays there. The retention window is a size policy, not a recovery
+ * plan: a copy of this file is what survives a lost host, and `backup.ts` is
+ * what takes it.
  */
 
 import { Database } from "bun:sqlite";
@@ -83,8 +85,14 @@ export class HistoryDb {
 
   constructor(
     path = storePath(),
-    private readonly opts: { sampleIntervalMs?: number; retentionDays?: number } = {}
+    private readonly opts: { sampleIntervalMs?: number; retentionDays?: number; readonly?: boolean } = {}
   ) {
+    if (this.opts.readonly) {
+      // Reading someone else's file: a backup copy, or a store on a disk that
+      // must not be written to. No migration runs, because it could not.
+      this.db = new Database(path, { readonly: true });
+      return;
+    }
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new Database(path, { create: true });
     /*

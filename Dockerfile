@@ -71,12 +71,20 @@ COPY --from=build /app/packages/core/src packages/core/src
 COPY --from=build /app/packages/server/src packages/server/src
 COPY --from=build /app/packages/tui/src packages/tui/src
 COPY --from=build /app/packages/web/dist packages/web/dist
+COPY scripts/backup.ts scripts/backup.ts
 COPY tsconfig.json ./
 
-# /data is where the history database goes. The container runs read-only, so a
-# volume has to be mounted there; creating it here with the right owner is what
-# lets an otherwise-empty named volume be writable on first use.
-RUN mkdir -p /config /data && chown -R sparktop:sparktop /config /data /app
+# The history database and its backups live here. Both are declared as volumes
+# in the compose file, and a fresh named volume takes the ownership of the
+# directory it is mounted on, so creating them under the runtime user here is
+# what makes them writable without anyone chowning a host path.
+RUN mkdir -p /data /backups && chown sparktop:sparktop /data /backups
+
+# /config holds the node registry, and the container runs read-only, so a volume
+# has to be mounted there; creating it with the right owner is what lets an
+# otherwise-empty named volume be writable on first use. /app is chowned
+# recursively so the tree copied in above belongs to the runtime user.
+RUN mkdir -p /config && chown -R sparktop:sparktop /config /app
 
 USER sparktop
 EXPOSE 5757

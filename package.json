@@ -25,6 +25,7 @@
     "build:repro": "./scripts/check-reproducible.sh",
     "tui": "bun run --cwd packages/tui start",
     "start": "bun run --cwd packages/server start",
+    "backup": "bun scripts/backup.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "bun run lint:sh && bun run lint:py && bun run lint:yaml",
     "lint:sh": "shellcheck scripts/*.sh",

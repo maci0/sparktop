@@ -508,6 +508,25 @@ current by its own timeline.
 | `SPARKTOP_RETENTION_DAYS` | `30` | How long to keep runs and samples, 1 to 3650 |
 | `SPARKTOP_SAMPLE_MS` | `60000` | Sampling interval for stored throughput, at least 1000 |
 
+Retention is a size policy, not a copy. The history and the node registry live
+in exactly two files, and losing the host loses both unless you have taken a
+backup:
+
+```bash
+bun run backup                             # to ./backups, verified before it returns
+bun scripts/backup.ts --verify             # read the newest one back, write nothing
+bun scripts/backup.ts --restore            # put it back; refuses to overwrite
+docker compose exec sparktop bun run backup
+```
+
+Each backup reopens its own output, integrity-checks it and compares its row
+counts with the source, so a broken copy is deleted instead of waiting to be
+discovered. Put them on a different host or volume from the live install, keep
+`SPARKTOP_SECRET` in a password manager, and schedule the command: there is no
+point-in-time recovery, so the gap between backups is the gap you lose.
+[docs/recovery.md](docs/recovery.md) is the runbook, including how to recover
+when the registry restores but the sealed credentials will not open.
+
 ## Updates
 
 sparktop checks for two kinds of update, both strictly read-only — it reports
@@ -741,6 +760,7 @@ bun test           # unit tests
 bun run typecheck
 bun run lint       # shellcheck, ruff, yamllint (needs those three on PATH)
 bun run scan       # OSV dependency scan
+bun run backup     # verified copy of the history database and node registry
 ```
 
 Bun is pinned: `packageManager` in `package.json` names the version the lockfile
@@ -754,6 +774,8 @@ packages/
   server/  Bun HTTP + WebSocket server
   web/     React 19 + Vite + Tailwind v4 + uPlot dashboard
   tui/     dependency-free ANSI terminal UI
+scripts/  setup and the backup/restore command
+docs/     recovery runbook
 ```
 
 The dependency tree is deliberately small: `ssh2` is the only runtime dependency of the collector, and the TUI has none.

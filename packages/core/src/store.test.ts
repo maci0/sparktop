@@ -87,6 +87,16 @@ const db = () => new HistoryDb(":memory:", { sampleIntervalMs: 0 });
  */
 const T0 = Date.now();
 
+/**
+ * Migration tests that open a real file, so every one of them creates a
+ * database, writes a legacy schema to it and reopens it. The default
+ * five-second cap is a budget for in-memory tests, and on a slow or networked
+ * disk it turns a passing migration into a timeout.
+ */
+function fileTest(name: string, fn: () => void): void {
+  test(name, fn, 60_000);
+}
+
 describe("runs", () => {
   test("opens one run and keeps it open across polls", () => {
     const s = db();
@@ -288,7 +298,7 @@ describe("recording twice", () => {
     s.close();
   });
 
-  test("collapses duplicates already present in an existing database", () => {
+  fileTest("collapses duplicates already present in an existing database", () => {
     // A file written before the unique index existed, with a doubled instant.
     const path = join(tmpdir(), `sparktop-dupes-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
     const legacy = new Database(path, { create: true });
@@ -311,18 +321,11 @@ describe("recording twice", () => {
     rmSync(path, { force: true });
     rmSync(`${path}-wal`, { force: true });
     rmSync(`${path}-shm`, { force: true });
-    // Real file I/O, as in the migration test below: the dedupe migration
-    // rewrites the table, so its cost is the disk's fsync latency, which on a
-    // slow or nearly full filesystem runs past the 5s default.
-  }, 30_000);
+  });
 });
 
 describe("schema migration", () => {
-  // The only test in the suite that runs against a real file rather than
-  // :memory:, so it pays for SQLite's fsync on every statement. On a slow or
-  // fragmented disk that is seconds, not milliseconds, and the 5s default would
-  // fail a test whose behaviour is fine. The assertions are unchanged.
-  test("adds new sample columns to a database created before they existed", () => {
+  fileTest("adds new sample columns to a database created before they existed", () => {
     /*
      * The failure this guards against: `CREATE TABLE IF NOT EXISTS` is a no-op
      * on an existing table, so without an explicit ALTER every install that
@@ -352,10 +355,7 @@ describe("schema migration", () => {
     expect(old!.promptComputedTokensPerSec).toBeNull();
     store.close();
     rmSync(path, { force: true });
-    // Real file I/O: creating and reopening a database costs whatever the
-    // disk's fsync latency is, which on a slow or nearly full filesystem runs
-    // past the 5s default. The assertions, not the storage, are the point.
-  }, 30_000);
+  });
 
   test("records input rates alongside output", () => {
     const s = db();

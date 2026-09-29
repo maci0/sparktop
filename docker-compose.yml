@@ -46,10 +46,17 @@ services:
       SPARKTOP_DATA: "${SPARKTOP_DATA:-/data/sparktop.db}"
       SPARKTOP_RETENTION_DAYS: "${SPARKTOP_RETENTION_DAYS:-}"
       SPARKTOP_SAMPLE_MS: "${SPARKTOP_SAMPLE_MS:-}"
+      # Where `bun run backup` writes. Kept on its own volume so restoring one
+      # does not mean restoring over the live data.
+      SPARKTOP_BACKUP_DIR: "${SPARKTOP_BACKUP_DIR:-/backups}"
     volumes:
       # Node registry and SSH key. Keys are read-only to the container.
       - ./config:/config
+      # Durable history (run sessions and downsampled throughput) and its
+      # backups. Named volumes survive `docker compose down` and are owned by
+      # the runtime user, which a bind mount from this directory would not be.
       - sparktop-data:/data
+      - sparktop-backups:/backups
     healthcheck:
       test:
         - CMD
@@ -70,6 +77,9 @@ services:
       - /tmp
 
 volumes:
-  # The history database. Created from the image's /data, so it belongs to the
-  # non-root user the server runs as.
+  # History database and its backups. `docker volume inspect
+  # sparktop_sparktop-data` gives the host path to copy off this machine:
+  # a backup that only exists on the disk it protects does not survive that
+  # disk. docs/recovery.md has the whole procedure.
   sparktop-data:
+  sparktop-backups:

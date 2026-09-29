@@ -13,6 +13,10 @@ config/host-keys.json
 config/*.key
 data/
 
+# Verified copies of the above. Same reason, plus volume: a repository is not
+# where history belongs.
+backups/
+
 # SSH keys
 *.pem
 id_ed25519*
