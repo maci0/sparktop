@@ -122,6 +122,9 @@ const THROUGHPUT_WINDOW_MS = 10_000;
  */
 const throughputWindowMs = (fastMs: number): number => Math.max(THROUGHPUT_WINDOW_MS, fastMs * 3);
 
+/** Floor between full endpoint re-identification passes on the slow tier. */
+const IDENTIFY_INTERVAL_MS = 300_000;
+
 export interface NodeCollectorEvents {
   snapshot: (s: NodeSnapshot) => void;
   status: (status: NodeStatus, error: string | null) => void;
@@ -207,6 +210,7 @@ export class NodeCollector extends EventEmitter {
    * when there is something new to learn.
    */
   private listenerSig = "";
+  /** Monotonic reading, not a wall clock: this gates an elapsed interval. */
   private lastIdentifyAt = 0;
   private identifyNext = true;
   /** Slow polls since container stats were last requested. */
@@ -400,10 +404,13 @@ export class NodeCollector extends EventEmitter {
   private async pollFast(): Promise<void> {
     if (this.stopped || !this.client || this.fastInFlight) return;
     this.fastInFlight = true;
-    const t0 = Date.now();
+    // Probe duration is elapsed time, so it comes off the monotonic clock: a
+    // backward wall-clock step would otherwise export a negative duration in
+    // sparktop_node_probe_duration_seconds.
+    const t0 = performance.now();
     try {
       const raw = await this.exec(this.fastScript, 15_000);
-      const snap = this.buildSnapshot(splitSections(raw), Date.now() - t0);
+      const snap = this.buildSnapshot(splitSections(raw), performance.now() - t0);
       this.lastSnapshot = snap;
       this.emit("snapshot", snap);
     } catch (err) {
@@ -424,7 +431,7 @@ export class NodeCollector extends EventEmitter {
        * same port as something else — the set looks unchanged, but what answers
        * on it is not.
        */
-      const identify = this.identifyNext || Date.now() - this.lastIdentifyAt >= 300_000;
+      const identify = this.identifyNext || performance.now() - this.lastIdentifyAt >= IDENTIFY_INTERVAL_MS;
       /*
        * Container CPU and memory every third slow poll. `docker stats` samples
        * every container over an interval and is the most expensive thing in
@@ -467,7 +474,7 @@ export class NodeCollector extends EventEmitter {
       }
 
       if (identify) {
-        this.lastIdentifyAt = Date.now();
+        this.lastIdentifyAt = performance.now();
         this.identifyNext = false;
         const found = parseDiscoveredEndpoints(s.probe_endpoints);
         const sig = found.map((e) => `${e.port}:${e.kind}:${e.model ?? ""}`).join(",");

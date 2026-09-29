@@ -79,7 +79,9 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     cfg.password = input.password;
   }
 
-  const started = Date.now();
+  // Round-trip latency is elapsed time: measured monotonically so a backward
+  // wall-clock step reports no negative latency to the setup form.
+  const started = performance.now();
 
   return new Promise<ConnectionTestResult>((resolve) => {
     const client = new Client();
@@ -138,7 +140,7 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
             isSpark: /spark|gx10|gb10/i.test(`${product} ${gpu} ${hostname}`),
             fabricPorts,
             dockerAvailable: dockerState === "OK",
-            latencyMs: Date.now() - started,
+            latencyMs: performance.now() - started,
             ...(notes.length ? { notes } : {}),
           });
         });

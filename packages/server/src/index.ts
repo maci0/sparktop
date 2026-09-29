@@ -114,7 +114,14 @@ function makeFaultLog(what: string, quietMs = 60_000) {
   let suppressed = 0;
   return {
     fail(message: string): void {
-      const now = Date.now();
+      /*
+       * Monotonic readings throughout. These measure how long a failure has
+       * lasted and how long since the last line was printed; a backward
+       * wall-clock step would make both differences negative, so the log stays
+       * silent for exactly as long as the clock took to catch up, which is the
+       * worst moment to swallow a repeating failure.
+       */
+      const now = performance.now();
       if (since === null) {
         since = now;
         lastShown = now;
@@ -134,7 +141,7 @@ function makeFaultLog(what: string, quietMs = 60_000) {
     },
     ok(): void {
       if (since === null) return;
-      const mins = Math.round((Date.now() - since) / 60_000);
+      const mins = Math.round((performance.now() - since) / 60_000);
       console.error(`sparktop: ${what} recovered after ${mins}m`);
       since = null;
       suppressed = 0;
@@ -591,18 +598,26 @@ function broadcastConfig(): void {
   });
 }
 
+/** How long an update check is reused before the API is asked again. */
+const UPDATE_CACHE_TTL_MS = 3_600_000;
+
 /*
  * Update state, cached.
  *
  * The GitHub API is rate-limited unauthenticated and a registry query costs a
  * round trip from every node, so results are held for an hour unless a refresh
- * is asked for explicitly.
+ * is asked for explicitly. `fetchedAt` is a monotonic reading while the
+ * payload's own `checkedAt` stays a wall-clock instant for display: the TTL
+ * counts elapsed time, and measured against the wall clock a step forward
+ * expires the cache on every request in a burst, which is the request storm
+ * the cache exists to prevent.
  */
-let updateCache: { at: number; data: unknown } | null = null;
+let updateCache: { fetchedAt: number; data: unknown } | null = null;
 
 async function updateState(force: boolean): Promise<unknown> {
-  const HOUR = 3_600_000;
-  if (!force && updateCache && Date.now() - updateCache.at < HOUR) return updateCache.data;
+  if (!force && updateCache && performance.now() - updateCache.fetchedAt < UPDATE_CACHE_TTL_MS) {
+    return updateCache.data;
+  }
 
   const sparktop = await checkSparktopUpdate();
 
@@ -629,7 +644,7 @@ async function updateState(force: boolean): Promise<unknown> {
   }
 
   const data = { sparktop, images, checkedAt: Date.now() };
-  updateCache = { at: Date.now(), data };
+  updateCache = { fetchedAt: performance.now(), data };
   return data;
 }
 

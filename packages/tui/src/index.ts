@@ -190,7 +190,12 @@ const out = process.stdout;
  * so a non-TTY stdout implies --once.
  */
 if (has("--once") || !out.isTTY) {
-  const deadline = Date.now() + 30_000;
+  /*
+   * Monotonic deadline: this bounds elapsed time, and a wall-clock step
+   * backwards mid-wait would move the deadline into the future and hang a
+   * one-shot capture that is supposed to give up on its own.
+   */
+  const deadline = performance.now() + 30_000;
   /*
    * Wait for a frame worth printing, not merely the first one.
    *
@@ -204,7 +209,7 @@ if (has("--once") || !out.isTTY) {
     const nodes = store.snapshot?.nodes.filter((n) => n.status === "online") ?? [];
     return nodes.length > 0 && nodes.every((n) => n.disks.length > 0);
   };
-  while (Date.now() < deadline) {
+  while (performance.now() < deadline) {
     await new Promise((r) => setTimeout(r, 250));
     if (ready()) {
       // Two more fast polls: one to scrape endpoints the slow tier just

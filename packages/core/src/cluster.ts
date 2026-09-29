@@ -139,10 +139,15 @@ export class ClusterMonitor extends EventEmitter {
     // Just under the poll interval, so a steady 1Hz cluster emits every poll
     // rather than skipping one and appearing to stutter.
     const minGap = Math.max(50, (this.cfg.fastIntervalMs ?? 1000) * 0.9);
-    const wait = Math.max(50, this.lastEmit + minGap - Date.now());
+    // Monotonic: this paces an interval, it is not an instant. A wall-clock
+    // step backwards (NTP correction, manual set) would inflate the remaining
+    // wait by the size of the step and silence every dashboard until the clock
+    // caught up; a step forwards would collapse the wait and emit once per node
+    // update, the fan-out this floor exists to bound.
+    const wait = Math.max(50, this.lastEmit + minGap - performance.now());
     this.emitTimer = setTimeout(() => {
       this.emitTimer = null;
-      this.lastEmit = Date.now();
+      this.lastEmit = performance.now();
       const s = this.build();
       this.lastSnapshot = s;
       this.emit("snapshot", s);

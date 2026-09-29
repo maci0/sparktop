@@ -93,7 +93,10 @@ export function useCluster(): ClusterFeed {
   const [staleMs, setStaleMs] = useState(0);
   const [intervals, setIntervals] = useState({ fast: 1000, slow: 10_000 });
 
-  const lastAt = useRef(Date.now());
+  // Monotonic: "how long since the last frame" is elapsed time, and a backward
+  // wall-clock step would render a negative staleness for as long as the offset
+  // lasts. Snapshots still carry wall-clock timestamps for the charts.
+  const lastAt = useRef(performance.now());
   const wsRef = useRef<WebSocket | null>(null);
   const attemptRef = useRef(0);
   const closedRef = useRef(false);
@@ -118,7 +121,7 @@ export function useCluster(): ClusterFeed {
         return;
       }
       if (msg.type === "snapshot") {
-        lastAt.current = Date.now();
+        lastAt.current = performance.now();
         setSnapshot(msg.data);
         // Charts advance from the live stream, in step with everything else.
         setHistory((h) => appendSample(h, msg.data));
@@ -157,7 +160,7 @@ export function useCluster(): ClusterFeed {
 
   // Drives the "data is stale" indicator without re-rendering on every frame.
   useEffect(() => {
-    const t = setInterval(() => setStaleMs(Date.now() - lastAt.current), 500);
+    const t = setInterval(() => setStaleMs(Math.max(0, performance.now() - lastAt.current)), 500);
     return () => clearInterval(t);
   }, []);
 
