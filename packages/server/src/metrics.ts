@@ -35,6 +35,11 @@ interface Labelled {
   key: string;
 }
 
+interface Duration {
+  key: string;
+  hist: Histogram;
+}
+
 const newHistogram = (): Histogram => ({ counts: BUCKETS_SEC.map(() => 0), sum: 0, count: 0 });
 
 /**
@@ -50,7 +55,7 @@ export const serverMetrics = {
   /** `{route,method,status}` -> count. Status is the class, not the code. */
   requests: new Map<string, Counter>(),
   /** `{route,method}` -> histogram of server-side handling time. */
-  durations: new Map<string, { key: string; hist: Histogram }>(),
+  durations: new Map<string, Duration>(),
   inFlight: new Map<string, Counter>(),
   /** `{source}` -> count. Sources are a fixed set named below. */
   errors: new Map<string, Counter>(),

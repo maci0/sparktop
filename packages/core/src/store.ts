@@ -338,7 +338,7 @@ export class HistoryDb {
           ts,
           e.id,
           e.nodeId,
-          e.decodeTokensPerSec ?? e.generationTokensPerSec ?? 0,
+          e.decodeTokensPerSec ?? 0,
           e.requestsRunning ?? 0,
           e.kvCachePct,
           e.prefillTokensPerSec,

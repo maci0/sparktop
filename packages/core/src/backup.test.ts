@@ -61,8 +61,6 @@ function endpoint(over: Partial<InferenceEndpoint> = {}): InferenceEndpoint {
     kvCachePct: 12,
     decodeTokensPerSec: 40,
     prefillTokensPerSec: 10,
-    generationTokensPerSec: 40,
-    promptTokensPerSec: 10,
     requestsPerMin: 6,
     cachedPromptTokensTotal: null,
     promptCacheHitPct: null,

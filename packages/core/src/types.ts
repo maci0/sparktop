@@ -281,9 +281,14 @@ export interface FabricErrors {
   cnpSent: number;
   cnpHandled: number;
   ecnMarked: number;
-  /** Sum of everything above that indicates a genuine fault (not congestion). */
+  /**
+   * Sum of all fault counters above, since the counters were last cleared.
+   *
+   * Cumulative, not a rate: a port that saw one symbol error an uptime ago
+   * keeps reporting it, so this says how much has gone wrong on this port, not
+   * how much is going wrong now. Displayed as such.
+   */
   totalFaults: number;
-  /** Change in totalFaults since the previous sample. */
 }
 
 export interface HostInfo {
@@ -347,10 +352,6 @@ export interface InferenceEndpoint {
    * work was actually done than this figure implies.
    */
   prefillTokensPerSec: number | null;
-  /** @deprecated Use decodeTokensPerSec. Kept so older clients keep working. */
-  generationTokensPerSec: number | null;
-  /** @deprecated Use prefillTokensPerSec. */
-  promptTokensPerSec: number | null;
 
   /**
    * Prompt tokens that actually went through the model, per second.
@@ -520,8 +521,12 @@ export interface DistributedJob {
   masterAddr?: string;
   members: { nodeId: string; nodeLabel: string; containerId: string; containerName: string; rank?: string }[];
   totalVramBytes: number;
-  /** Fabric links this job's rendezvous address maps onto. */
-  /** Aggregate traffic across those links, Gb/s. */
+  /**
+   * Traffic this job is responsible for, Gb/s: both directions summed over the
+   * fabric links that join two of its own nodes. Attribution is by node pair,
+   * not by job, so a link carrying this job's traffic and another job's
+   * contributes all of it here.
+   */
   trafficGbps: number;
 }
 

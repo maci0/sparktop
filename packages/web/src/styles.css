@@ -160,7 +160,7 @@
      that need the fill read var(--status-good) and friends directly. */
   --color-good: var(--status-good-ink);
   --color-warning: var(--status-warning-ink);
-    --color-critical: var(--status-critical-ink);
+  --color-critical: var(--status-critical-ink);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-series-1: var(--series-1);

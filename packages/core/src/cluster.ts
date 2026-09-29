@@ -642,7 +642,7 @@ function rollUp(nodes: NodeSnapshot[]): ClusterSnapshot["totals"] {
           : e.id;
       if (countedServices.has(fingerprint)) continue;
       countedServices.add(fingerprint);
-      tokensPerSec += e.generationTokensPerSec ?? 0;
+      tokensPerSec += e.decodeTokensPerSec ?? 0;
       promptTokensPerSec += e.prefillTokensPerSec ?? 0;
       // Falls back to the ingested rate when the engine reports no cache figures,
       // so the two series stay comparable rather than one silently reading zero.

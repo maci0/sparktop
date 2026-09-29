@@ -48,7 +48,7 @@ function snapshotWithEndpoint(over: Record<string, unknown>): ClusterSnapshot {
       models: ["m"], reachable: true, requestsRunning: 1, requestsWaiting: 0, requestsFinishedTotal: 5,
       promptTokensTotal: 1000, generationTokensTotal: 200, kvCachePct: 10,
       decodeTokensPerSec: 40, prefillTokensPerSec: 5000, prefillComputedTokensPerSec: 130,
-      generationTokensPerSec: 40, promptTokensPerSec: 5000, requestsPerMin: 6,
+      requestsPerMin: 6,
       cachedPromptTokensTotal: 900, promptCacheHitPct: 90, specAcceptanceRatePct: null,
       specMeanAcceptedLength: null, latencyBasis: "window", ttftMs: null, interTokenLatencyMs: null,
       perRequestDecodeTokensPerSec: null, e2eLatencyMs: null, queueLatencyMs: null,
@@ -128,7 +128,7 @@ describe("inference series", () => {
      * by orders of magnitude once a prefix cache is involved.
      */
     const s = snapshotWithEndpoint({
-      generationTokensPerSec: 40,
+      decodeTokensPerSec: 40,
       prefillTokensPerSec: 5000,
       prefillComputedTokensPerSec: 130,
     });

@@ -15,11 +15,6 @@ import { HistoryDb } from "./store.ts";
 import type { ClusterSnapshot, InferenceEndpoint, NodeSnapshot } from "./types.ts";
 
 function endpoint(over: Partial<InferenceEndpoint> = {}): InferenceEndpoint {
-  // decodeTokensPerSec is canonical; the deprecated alias is mirrored so a
-  // fixture that sets either one stays self-consistent.
-  const decode = over.decodeTokensPerSec ?? over.generationTokensPerSec;
-  const merged: Partial<InferenceEndpoint> =
-    decode === undefined ? over : { ...over, decodeTokensPerSec: decode, generationTokensPerSec: decode };
   return {
     id: "n1:8888",
     nodeId: "n1",
@@ -37,8 +32,6 @@ function endpoint(over: Partial<InferenceEndpoint> = {}): InferenceEndpoint {
     kvCachePct: 12,
     decodeTokensPerSec: 40,
     prefillTokensPerSec: 10,
-    generationTokensPerSec: 40,
-    promptTokensPerSec: 10,
     requestsPerMin: 6,
     cachedPromptTokensTotal: null,
     promptCacheHitPct: null,
@@ -53,7 +46,7 @@ function endpoint(over: Partial<InferenceEndpoint> = {}): InferenceEndpoint {
     queueLatencyMs: null,
     prefillMs: null,
     decodeMs: null,
-    ...merged,
+    ...over,
   };
 }
 
@@ -115,9 +108,9 @@ describe("runs", () => {
 
   test("tracks peak throughput", () => {
     const s = db();
-    s.record(snap(T0, [endpoint({ generationTokensPerSec: 40 })]));
-    s.record(snap(T0 + 1000, [endpoint({ generationTokensPerSec: 91.5 })]));
-    s.record(snap(T0 + 2000, [endpoint({ generationTokensPerSec: 12 })]));
+    s.record(snap(T0, [endpoint({ decodeTokensPerSec: 40 })]));
+    s.record(snap(T0 + 1000, [endpoint({ decodeTokensPerSec: 91.5 })]));
+    s.record(snap(T0 + 2000, [endpoint({ decodeTokensPerSec: 12 })]));
     expect(s.runs()[0]!.peakTokensPerSec).toBeCloseTo(91.5, 1);
     s.close();
   });

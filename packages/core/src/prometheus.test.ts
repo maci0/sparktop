@@ -116,8 +116,8 @@ describe("inference", () => {
       id: "n1:8888", nodeId: "n1", nodeLabel: "spark-01", port: 8888, engine: "vllm", engineLabel: "vLLM",
       models: ["deepseek-v4"], reachable: true, requestsRunning: 2, requestsWaiting: 0, requestsFinishedTotal: 10,
       promptTokensTotal: 100, generationTokensTotal: 50, kvCachePct: 25, decodeTokensPerSec: 40,
-      prefillTokensPerSec: 5000, prefillComputedTokensPerSec: 130, generationTokensPerSec: 40,
-      promptTokensPerSec: 5000, requestsPerMin: 6, cachedPromptTokensTotal: 90, promptCacheHitPct: 90,
+      prefillTokensPerSec: 5000, prefillComputedTokensPerSec: 130,
+      requestsPerMin: 6, cachedPromptTokensTotal: 90, promptCacheHitPct: 90,
       specAcceptanceRatePct: null, specMeanAcceptedLength: null, latencyBasis: "window", ttftMs: 2500,
       interTokenLatencyMs: 100, perRequestDecodeTokensPerSec: 10, e2eLatencyMs: 9000, queueLatencyMs: 0,
       prefillMs: null, decodeMs: null, ...over,
@@ -140,5 +140,42 @@ describe("inference", () => {
     const body = renderPrometheus(snap([node({ inference: [endpoint({ reachable: false })] })]));
     expect(samples(body).find(([k]) => k.startsWith("sparktop_inference_up"))![1]).toBe("0");
     expect(body).not.toContain("sparktop_inference_decode_tokens_per_second");
+  });
+});
+
+describe("gpu memory provenance", () => {
+  const gpu = (derived: boolean) => ({
+    name: "GB10", uuid: "GPU-0", driverVersion: "580", cudaVersion: "13", unifiedMemory: derived,
+    utilPct: 10, memUtilPct: null, temperatureC: 50, powerDrawW: 30, powerLimitW: 100,
+    smClockMhz: 1000, smClockMaxMhz: 2000, throttleReasons: null,
+    vramTotalBytes: 128_000_000_000, vramUsedBytes: 12_000_000_000, vramUsedIsDerived: derived,
+    processes: [],
+  });
+
+  const derivedFlag = (body: string) =>
+    samples(body)
+      .filter(([k]) => k.startsWith("sparktop_gpu_memory_used_derived{"))
+      .map(([, v]) => v);
+
+  test("a figure read from NVML is not marked derived, and a summed one is", () => {
+    const direct = renderPrometheus(snap([node({ gpu: gpu(false) })]));
+    const summed = renderPrometheus(snap([node({ gpu: gpu(true) })]));
+    expect(derivedFlag(direct)).toEqual(["0"]);
+    expect(derivedFlag(summed)).toEqual(["1"]);
+  });
+
+  test("a mixed cluster does not let the first node decide what the rest are", () => {
+    // One HELP covers every series in a family, so provenance folded into the
+    // HELP would be whichever node was emitted first, for the whole cluster.
+    // The flag is per series, so a unified board and a discrete one in the same
+    // scrape each report their own.
+    const body = renderPrometheus(
+      snap([node({ id: "n1", gpu: gpu(false) }), node({ id: "n2", gpu: gpu(true) })])
+    );
+    expect(derivedFlag(body).sort()).toEqual(["0", "1"]);
+    // The family is declared once and the HELP names the flag rather than
+    // asserting a derivation that is false for half the cluster.
+    expect(body.match(/# HELP sparktop_gpu_memory_used_bytes /g)).toHaveLength(1);
+    expect(body.match(/# HELP sparktop_gpu_memory_used_derived /g)).toHaveLength(1);
   });
 });

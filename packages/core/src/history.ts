@@ -108,7 +108,7 @@ export function historySample(snap: ClusterSnapshot): Record<string, number> {
   for (const n of snap.nodes) {
     for (const e of n.inference ?? []) {
       // NaN, not 0, before the first delta exists — an unknown rate is a gap.
-      out[`infer:${e.id}:tokens`] = e.generationTokensPerSec ?? NaN;
+      out[`infer:${e.id}:tokens`] = e.decodeTokensPerSec ?? NaN;
       out[`infer:${e.id}:running`] = e.requestsRunning ?? NaN;
       /*
        * Input and output kept apart.

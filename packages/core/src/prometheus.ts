@@ -117,7 +117,29 @@ function nodeMetrics(e: Exposition, n: NodeSnapshot): void {
       e.metric("sparktop_gpu_throttle_reasons", "gauge", "Count of active NVML clock-event reasons, excluding idle.", n.gpu.throttleReasons.reasons.filter((r) => r !== "idle").length, gl);
     }
     e.metric("sparktop_gpu_memory_total_bytes", "gauge", "GPU memory total. On unified-memory parts this is the shared system pool.", n.gpu.vramTotalBytes, gl);
-    e.metric("sparktop_gpu_memory_used_bytes", "gauge", "GPU memory in use. On unified-memory parts this is summed from live process allocations.", n.gpu.vramUsedBytes, gl);
+    /*
+     * Where the used figure came from is a property of the part, not a constant
+     * of the exporter: on a unified-memory board NVML reports framebuffer use as
+     * [N/A] and the number is summed from live process allocations instead. A
+     * family carries one HELP for every series in it, so the provenance cannot
+     * be described in the HELP without whichever node happened to be emitted
+     * first deciding what the text says for the rest. It is exported as its own
+     * series instead, and the HELP points there.
+     */
+    e.metric(
+      "sparktop_gpu_memory_used_bytes",
+      "gauge",
+      "GPU memory in use. On a unified-memory part, where NVML reports framebuffer use as N/A, this is summed from live process allocations; sparktop_gpu_memory_used_derived says which for this node.",
+      n.gpu.vramUsedBytes,
+      gl
+    );
+    e.metric(
+      "sparktop_gpu_memory_used_derived",
+      "gauge",
+      "Whether sparktop_gpu_memory_used_bytes is summed from process accounting rather than read from NVML. 1 when derived, 0 when read directly.",
+      n.gpu.vramUsedIsDerived ? 1 : 0,
+      gl
+    );
   }
 
   for (const s of n.thermal.sensors) {
