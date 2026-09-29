@@ -25,11 +25,6 @@ const labelKey = (pairs: Record<string, string>): string =>
     })
     .join(",");
 
-interface Counter {
-  key: string;
-  count: number;
-}
-
 interface Histogram {
   counts: number[];
   sum: number;

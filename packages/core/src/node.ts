@@ -11,7 +11,9 @@
 
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
-import { Client, type ConnectConfig } from "ssh2";
+import type { Client, ConnectConfig } from "ssh2";
+import { systemClock, type Clock, type TimerHandle } from "./clock.ts";
+import { SshTransport, type NodeSession, type NodeTransport } from "./transport.ts";
 import { buildSlowProbe, buildFastProbe, type DiscoveredEndpoint } from "./probe.ts";
 import { decryptSecret } from "./crypto.ts";
 import { hostKeyVerifier } from "./hostKeys.ts";
@@ -138,14 +140,16 @@ export declare interface NodeCollector {
 export class NodeCollector extends EventEmitter {
   readonly id: string;
   private cfg: NodeConfig;
-  private client: Client | null = null;
+  private readonly clock: Clock;
+  private readonly transport: NodeTransport;
+  private client: NodeSession | null = null;
   private status: NodeStatus = "offline";
   private error: string | null = null;
   private stopped = false;
 
-  private fastTimer: ReturnType<typeof setTimeout> | null = null;
-  private slowTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private fastTimer: TimerHandle | null = null;
+  private slowTimer: TimerHandle | null = null;
+  private reconnectTimer: TimerHandle | null = null;
   private reconnectAttempt = 0;
   /** Guards against overlapping polls when a node is slower than the interval. */
   private fastInFlight = false;
@@ -220,10 +224,22 @@ export class NodeCollector extends EventEmitter {
   private slow: SlowState = emptySlow();
   private lastSnapshot: NodeSnapshot | null = null;
 
-  constructor(cfg: NodeConfig, private readonly intervals: { fastMs: number; slowMs: number }) {
+  /**
+   * `clock` and `transport` are the two edges: when time passes, and what a
+   * node answers. Both default to the real ones and both are replaceable, so a
+   * run can be replayed from a seed by substituting them alone.
+   */
+  constructor(
+    cfg: NodeConfig,
+    private readonly intervals: { fastMs: number; slowMs: number },
+    clock: Clock = systemClock,
+    transport?: NodeTransport
+  ) {
     super();
     this.cfg = cfg;
     this.id = cfg.id;
+    this.clock = clock;
+    this.transport = transport ?? new SshTransport(clock);
   }
 
   get config(): NodeConfig {
@@ -245,7 +261,7 @@ export class NodeCollector extends EventEmitter {
     if (!this.client || this.status !== "online") {
       throw new Error(`${this.label} is not connected`);
     }
-    return fn(this.client);
+    return this.client.withControl(fn);
   }
 
   start(): void {
@@ -255,7 +271,7 @@ export class NodeCollector extends EventEmitter {
 
   stop(): void {
     this.stopped = true;
-    for (const t of [this.fastTimer, this.slowTimer, this.reconnectTimer]) if (t) clearTimeout(t);
+    for (const t of [this.fastTimer, this.slowTimer, this.reconnectTimer]) if (t) this.clock.clearTimeout(t);
     this.fastTimer = this.slowTimer = this.reconnectTimer = null;
     this.client?.end();
     this.client = null;
@@ -325,7 +341,16 @@ export class NodeCollector extends EventEmitter {
       return;
     }
 
-    const client = new Client();
+    let client: NodeSession;
+    try {
+      // The transport opens the connection as it builds the session; a bad
+      // host or auth object can throw here rather than surfacing as an event.
+      client = this.transport.connect(auth);
+    } catch (err) {
+      this.setStatus("error", (err as Error).message);
+      this.scheduleReconnect();
+      return;
+    }
     this.client = client;
 
     client.on("ready", () => {
@@ -350,20 +375,13 @@ export class NodeCollector extends EventEmitter {
         this.scheduleReconnect();
       }
     });
-
-    try {
-      client.connect(auth);
-    } catch (err) {
-      this.setStatus("error", (err as Error).message);
-      this.scheduleReconnect();
-    }
   }
 
   private scheduleReconnect(): void {
     if (this.stopped || this.reconnectTimer) return;
     // Exponential backoff, capped at 30s.
     const delay = Math.min(30_000, 1000 * 2 ** Math.min(this.reconnectAttempt++, 5));
-    this.reconnectTimer = setTimeout(() => {
+    this.reconnectTimer = this.clock.setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect();
     }, delay);
@@ -373,38 +391,17 @@ export class NodeCollector extends EventEmitter {
   private exec(script: string, timeoutMs: number): Promise<string> {
     const client = this.client;
     if (!client) return Promise.reject(new Error("not connected"));
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`probe timed out after ${timeoutMs}ms`)), timeoutMs);
-      client.exec(script, (err, stream) => {
-        if (err) {
-          clearTimeout(timer);
-          return reject(err);
-        }
-        let out = "";
-        stream.on("data", (d: Buffer) => (out += d.toString()));
-        // stderr is intentionally discarded: probe sections guard their own
-        // failures, and a missing optional tool should not fail the poll.
-        stream.stderr.resume();
-        stream.on("close", () => {
-          clearTimeout(timer);
-          resolve(out);
-        });
-        stream.on("error", (e: Error) => {
-          clearTimeout(timer);
-          reject(e);
-        });
-      });
-    });
+    return client.exec(script, timeoutMs);
   }
 
   private scheduleFast(): void {
     if (this.stopped) return;
-    this.fastTimer = setTimeout(() => void this.pollFast(), this.cfg.intervalMs ?? this.intervals.fastMs);
+    this.fastTimer = this.clock.setTimeout(() => void this.pollFast(), this.cfg.intervalMs ?? this.intervals.fastMs);
   }
 
   private scheduleSlow(): void {
     if (this.stopped) return;
-    this.slowTimer = setTimeout(() => void this.pollSlow(), this.intervals.slowMs);
+    this.slowTimer = this.clock.setTimeout(() => void this.pollSlow(), this.intervals.slowMs);
   }
 
   private async pollFast(): Promise<void> {
@@ -413,10 +410,10 @@ export class NodeCollector extends EventEmitter {
     // Probe duration is elapsed time, so it comes off the monotonic clock: a
     // backward wall-clock step would otherwise export a negative duration in
     // sparktop_node_probe_duration_seconds.
-    const t0 = performance.now();
+    const t0 = this.clock.now();
     try {
       const raw = await this.exec(this.fastScript, 15_000);
-      const snap = this.buildSnapshot(splitSections(raw), performance.now() - t0);
+      const snap = this.buildSnapshot(splitSections(raw), this.clock.now() - t0);
       this.lastSnapshot = snap;
       this.emit("snapshot", snap);
     } catch (err) {
@@ -437,7 +434,7 @@ export class NodeCollector extends EventEmitter {
        * same port as something else — the set looks unchanged, but what answers
        * on it is not.
        */
-      const identify = this.identifyNext || performance.now() - this.lastIdentifyAt >= IDENTIFY_INTERVAL_MS;
+      const identify = this.identifyNext || this.clock.now() - this.lastIdentifyAt >= IDENTIFY_INTERVAL_MS;
       /*
        * Container CPU and memory every third slow poll. `docker stats` samples
        * every container over an interval and is the most expensive thing in
@@ -480,7 +477,7 @@ export class NodeCollector extends EventEmitter {
       }
 
       if (identify) {
-        this.lastIdentifyAt = performance.now();
+        this.lastIdentifyAt = this.clock.now();
         this.identifyNext = false;
         const found = parseDiscoveredEndpoints(s.probe_endpoints);
         const sig = found.map((e) => `${e.port}:${e.kind}:${e.model ?? ""}`).join(",");
@@ -506,7 +503,7 @@ export class NodeCollector extends EventEmitter {
       host: this.cfg.host,
       status: this.status,
       error: this.error,
-      ts: Date.now(),
+      ts: this.clock.wallNow(),
       probeMs: 0,
       info: base?.info ?? {
         hostname: this.slow.host.hostname,
@@ -538,7 +535,7 @@ export class NodeCollector extends EventEmitter {
   }
 
   private buildSnapshot(s: Record<string, string>, probeMs: number): NodeSnapshot {
-    const ts = Number((s.ts ?? "").trim()) || Date.now();
+    const ts = Number((s.ts ?? "").trim()) || this.clock.wallNow();
 
     /*
      * The instant the byte counters describe.

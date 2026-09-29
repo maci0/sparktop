@@ -374,19 +374,6 @@ function routeOf(pathname: string): string {
   return "static";
 }
 
-/** A request handler rejection, tagged with what it cost before it surfaced. */
-class RequestFailure extends Error {
-  constructor(
-    readonly requestId: string,
-    readonly route: string,
-    readonly startedAt: number,
-    cause: unknown
-  ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
-    this.name = "RequestFailure";
-  }
-}
-
 /** Requests slower than this are logged, since a slow endpoint and a failing one look alike from outside. */
 const SLOW_REQUEST_MS = Number(process.env.SPARKTOP_SLOW_REQUEST_MS ?? 1_000);
 

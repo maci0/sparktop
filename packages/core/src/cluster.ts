@@ -15,6 +15,8 @@
 import { EventEmitter } from "node:events";
 import { NodeCollector, IDLE_BPS_THRESHOLD } from "./node.ts";
 import { fmtBytes } from "./format.ts";
+import { systemClock, type Clock, type TimerHandle } from "./clock.ts";
+import type { NodeTransport } from "./transport.ts";
 import type {
   AppConfig,
   ClusterSnapshot,
@@ -56,11 +58,20 @@ export declare interface ClusterMonitor {
 export class ClusterMonitor extends EventEmitter {
   private collectors = new Map<string, NodeCollector>();
   private latest = new Map<string, NodeSnapshot>();
-  private emitTimer: ReturnType<typeof setTimeout> | null = null;
+  private emitTimer: TimerHandle | null = null;
   private lastSnapshot: ClusterSnapshot | null = null;
+  private readonly clock: Clock;
+  private readonly transport: NodeTransport | undefined;
 
-  constructor(private cfg: AppConfig) {
+  /**
+   * `clock` and `transport` reach every collector this monitor owns, so one
+   * substitution makes the whole cluster replayable: every node then reads the
+   * same time source and answers from the same script.
+   */
+  constructor(private cfg: AppConfig, clock: Clock = systemClock, transport?: NodeTransport) {
     super();
+    this.clock = clock;
+    this.transport = transport;
   }
 
   start(): void {
@@ -68,14 +79,14 @@ export class ClusterMonitor extends EventEmitter {
   }
 
   stop(): void {
-    if (this.emitTimer) clearTimeout(this.emitTimer);
+    if (this.emitTimer) this.clock.clearTimeout(this.emitTimer);
     this.emitTimer = null;
     for (const c of this.collectors.values()) c.stop();
     this.collectors.clear();
   }
 
   get snapshot(): ClusterSnapshot {
-    return this.lastSnapshot ?? this.build();
+    return this.lastSnapshot ?? this.build(this.clock.wallNow());
   }
 
   addNode(cfg: NodeConfig): void {
@@ -109,7 +120,12 @@ export class ClusterMonitor extends EventEmitter {
   }
 
   private addCollector(cfg: NodeConfig): void {
-    const c = new NodeCollector(cfg, { fastMs: this.cfg.fastIntervalMs, slowMs: this.cfg.slowIntervalMs });
+    const c = new NodeCollector(
+      cfg,
+      { fastMs: this.cfg.fastIntervalMs, slowMs: this.cfg.slowIntervalMs },
+      this.clock,
+      this.transport
+    );
     c.on("snapshot", (snap) => {
       this.latest.set(cfg.id, snap);
       this.scheduleEmit();
@@ -145,11 +161,11 @@ export class ClusterMonitor extends EventEmitter {
     // wait by the size of the step and silence every dashboard until the clock
     // caught up; a step forwards would collapse the wait and emit once per node
     // update, the fan-out this floor exists to bound.
-    const wait = Math.max(50, this.lastEmit + minGap - performance.now());
-    this.emitTimer = setTimeout(() => {
+    const wait = Math.max(50, this.lastEmit + minGap - this.clock.now());
+    this.emitTimer = this.clock.setTimeout(() => {
       this.emitTimer = null;
-      this.lastEmit = performance.now();
-      const s = this.build();
+      this.lastEmit = this.clock.now();
+      const s = this.build(this.clock.wallNow());
       this.lastSnapshot = s;
       this.emit("snapshot", s);
     }, wait);
@@ -164,11 +180,11 @@ export class ClusterMonitor extends EventEmitter {
    */
   private analysis = newAnalysisState();
 
-  private build(): ClusterSnapshot {
+  private build(ts: number): ClusterSnapshot {
     const nodes = this.cfg.nodes
       .map((n) => this.latest.get(n.id))
       .filter((n): n is NodeSnapshot => n !== undefined);
-    return buildClusterSnapshot(nodes, this.analysis);
+    return buildClusterSnapshot(nodes, this.analysis, ts);
   }
 }
 
@@ -193,9 +209,15 @@ export const newAnalysisState = (): AnalysisState => ({
   activeWarnings: new Set(),
 });
 
+/**
+ * `ts` is the caller's clock, not `Date.now()`: a snapshot's instant has to
+ * come from the same time source as the samples in it, or a replay stamps rows
+ * with an instant the replay never visited.
+ */
 export function buildClusterSnapshot(
   nodes: NodeSnapshot[],
-  state: AnalysisState = newAnalysisState()
+  state: AnalysisState = newAnalysisState(),
+  ts: number = Date.now()
 ): ClusterSnapshot {
   const { links, sharedSegments } = pairFabricPorts(nodes);
   for (const l of links) {
@@ -207,7 +229,7 @@ export function buildClusterSnapshot(
   const warnings = buildWarnings(nodes, links, state);
   state.activeWarnings = new Set(warnings.map((w) => w.id));
 
-  return { ts: Date.now(), nodes, fabric, jobs, warnings, totals: rollUp(nodes) };
+  return { ts, nodes, fabric, jobs, warnings, totals: rollUp(nodes) };
 }
 
 interface PortRef {
