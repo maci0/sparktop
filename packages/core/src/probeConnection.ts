@@ -10,6 +10,7 @@
 import { readFile } from "node:fs/promises";
 import { Client, type ConnectConfig } from "ssh2";
 import { RS } from "./probe.ts";
+import { hostKeyVerifier } from "./hostKeys.ts";
 import { splitSections } from "./parse.ts";
 import type { NodeInput } from "./config.ts";
 
@@ -70,6 +71,7 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     port,
     username: input.username.trim(),
     readyTimeout: timeoutMs,
+    hostVerifier: hostKeyVerifier(input.host.trim(), input.port ?? 22),
   };
 
   if (input.privateKeyPath) {

@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises";
 import { Client, type ConnectConfig } from "ssh2";
 import { buildSlowProbe, buildFastProbe, type DiscoveredEndpoint } from "./probe.ts";
 import { decryptSecret } from "./crypto.ts";
+import { hostKeyVerifier } from "./hostKeys.ts";
 import { detectVariant, isDgxSpark } from "./variants.ts";
 import {
   counterIntervalRatio,
@@ -294,6 +295,10 @@ export class NodeCollector extends EventEmitter {
       readyTimeout: 15_000,
       keepaliveInterval: 10_000,
       keepaliveCountMax: 3,
+      // Pin the host key, or refuse: the session that carries the poll also
+      // carries the control commands, so accepting an unverified key hands
+      // both to whatever answered the address.
+      hostVerifier: hostKeyVerifier(this.cfg.host, this.cfg.port ?? 22),
     };
     if (this.cfg.privateKeyPath) {
       base.privateKey = await readFile(this.cfg.privateKeyPath);

@@ -4,6 +4,7 @@ export * from "./types.ts";
 export * from "./probe.ts";
 export * from "./parse.ts";
 export * from "./crypto.ts";
+export * from "./hostKeys.ts";
 export * from "./config.ts";
 export * from "./node.ts";
 export * from "./cluster.ts";

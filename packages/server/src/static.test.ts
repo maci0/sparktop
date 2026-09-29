@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createStaticHandler } from "./static";
 
 const WEB_ROOT = join(import.meta.dir, "..", "test", "webroot");
@@ -87,6 +87,34 @@ describe("static handler", () => {
 
   test("refuses traversal out of the web root", async () => {
     expect((await get("/../package.json")).status).toBe(403);
+  });
+
+  test("refuses a sibling directory whose name extends the web root", async () => {
+    // `${WEB_ROOT}-secret` satisfies a bare startsWith on the root, so a
+    // containment check written as a prefix match would serve it.
+    expect((await get(`/../${basename(WEB_ROOT)}-secret/keys`)).status).toBe(403);
+  });
+
+  test("a malformed escape sequence is a 400, not a served shell", async () => {
+    const res = await get("/%E0%A4%A");
+    expect(res.status).toBe(400);
+  });
+
+  test("sends nosniff, framing and referrer headers on every asset", async () => {
+    for (const path of ["/", "/assets/app-abc123.js"]) {
+      const res = await get(path);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+  });
+
+  test("sends a content security policy with the shell only", async () => {
+    const csp = (await get("/")).headers.get("content-security-policy");
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect((await get("/assets/app-abc123.js")).headers.get("content-security-policy")).toBeNull();
   });
 
   test("reports an unbuilt UI instead of throwing", async () => {

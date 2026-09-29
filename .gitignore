@@ -9,6 +9,7 @@ build/
 
 # Runtime state — contains encrypted SSH credentials. Never commit.
 config/nodes.json
+config/host-keys.json
 config/*.key
 data/
 

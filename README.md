@@ -578,6 +578,8 @@ Everything is optional; nodes can also be managed at runtime through the API or 
 | `SPARKTOP_SECRET` | — | Key for encrypting stored credentials |
 | `SPARKTOP_TOKEN` | — | If set, API and WebSocket require this bearer token |
 | `SPARKTOP_DISABLE_CONTROL` | `0` | `1` refuses container start/stop/restart and image swaps |
+| `SPARKTOP_STRICT_HOST_KEYS` | — | `1` refuses an SSH host key that is not already pinned |
+| `SPARKTOP_HOST_KEYS` | `./config/host-keys.json` | Host key pin file |
 | `SPARKTOP_COMMIT` | from git | Commit this build came from. Set as a Docker build arg, since `.git` is not in the image |
 | `SPARKTOP_REPO` | `metaspartan/sparktop` | Repository the update check compares against |
 | `SPARKTOP_PORT` | `5757` | Listen port, 1 to 65535 |
@@ -602,6 +604,7 @@ same thing: use the default.
 
 - **SSH keys are preferred.** Password auth is supported for nodes where installing a key is inconvenient; passwords are sealed with AES-256-GCM under a key derived from `SPARKTOP_SECRET` before touching disk, and `config/nodes.json` is gitignored and written `0600`.
   This protects the config file, not the running process — anything that can read the environment can decrypt. It is strictly better than plaintext, not a substitute for keys.
+- **Node host keys are pinned.** The first key seen for a `host:port` is recorded in `config/host-keys.json`; a later change fails that node's connection rather than being retried, so a machine that answers on a node's address cannot quietly take over its session. A deliberate reimage means deleting that entry. Set `SPARKTOP_STRICT_HOST_KEYS=1` to refuse any key that is not pinned in advance.
 - **`sparktop` needs no privileges on the nodes.** Every value it reads is available to an unprivileged user. Docker metrics need the login user in the `docker` group; without it everything else still works.
 - **The dashboard has no auth by default**, on the assumption it sits on a trusted LAN. Set `SPARKTOP_TOKEN` to require a bearer token. `/api/health` stays reachable either way so container orchestration can probe it, but it reports only liveness to an unauthorised caller — a health probe needs to know the server is up, not how many machines you own. The container runs read-only, as a non-root user, with all capabilities dropped.
 - **Reporting a vulnerability:** see [SECURITY.md](SECURITY.md).

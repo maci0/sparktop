@@ -7,7 +7,41 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
+
+/**
+ * Headers applied to every static response.
+ *
+ * `nosniff` because the handler answers from a path-derived content type and
+ * nothing else checks it; `DENY` on framing because the dashboard embeds
+ * nothing and has no reason to be framed; and a referrer policy that keeps the
+ * token a WebSocket client may put in the query string off any outbound link.
+ */
+export const STATIC_SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+};
+
+/**
+ * Content-Security-Policy for the shell.
+ *
+ * `script-src` inherits `default-src 'self'` and the Vite bundle loads no inline
+ * or third-party script. `style-src` has to keep `'unsafe-inline'` because the
+ * chart and layout code set element styles, and `frame-ancestors 'none'` is
+ * the modern spelling of the same ground `x-frame-options` covers.
+ */
+export const STATIC_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'none'",
+].join("; ");
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -85,10 +119,28 @@ export function createStaticHandler(webRoot: string): (req: Request, pathname: s
         { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } }
       );
     }
-    // Reject traversal before touching the filesystem.
-    const rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+    /*
+     * Reject traversal before touching the filesystem. A malformed escape
+     * sequence is a bad request rather than a reason to fall through to the
+     * shell.
+     */
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return new Response("Bad request", { status: 400, headers: STATIC_SECURITY_HEADERS });
+    }
+    const rel = decoded.replace(/^\/+/, "");
     const target = resolve(webRoot, rel);
-    if (!target.startsWith(webRoot)) return new Response("Forbidden", { status: 403 });
+    /*
+     * Containment is compared on a path boundary, not as a string prefix: a
+     * sibling directory whose name merely begins with the web root
+     * (`/srv/web` and `/srv/web-secrets`) also satisfies `startsWith`, so
+     * `/../web-secrets/id_rsa` would be read and served.
+     */
+    if (target !== webRoot && !target.startsWith(webRoot + sep)) {
+      return new Response("Forbidden", { status: 403, headers: STATIC_SECURITY_HEADERS });
+    }
 
     let file = Bun.file(target);
     if (!(await file.exists())) {
@@ -112,7 +164,14 @@ export function createStaticHandler(webRoot: string): (req: Request, pathname: s
     const ext = sourcePath.slice(sourcePath.lastIndexOf("."));
     const compressible = COMPRESSIBLE.has(ext.toLowerCase());
 
-    const headers: Record<string, string> = { "content-type": MIME[ext] ?? "application/octet-stream" };
+    const headers: Record<string, string> = {
+      "content-type": MIME[ext] ?? "application/octet-stream",
+      ...STATIC_SECURITY_HEADERS,
+    };
+    // The policy applies to documents, which are the only responses a script
+    // ever executes; sending it with a stylesheet or an image costs bytes and
+    // buys nothing.
+    if (ext === ".html") headers["content-security-policy"] = STATIC_CSP;
     // Vite emits content-hashed asset names, so they are safe to cache hard.
     headers["cache-control"] = rel.startsWith("assets/")
       ? "public, max-age=31536000, immutable"

@@ -294,7 +294,13 @@ const configMessage = (): ServerMessage => ({ type: "config", data: publicConfig
 const json = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+    },
   });
 
 const err = (message: string, status = 400): Response => json({ error: message }, status);
@@ -439,6 +445,20 @@ function logRequestOutcome(
 const NOT_READY_QUIET_MS = 60_000;
 let lastNotReadyShown = 0;
 let notReadySuppressed = 0;
+
+/**
+ * Read a query parameter as an integer inside a range.
+ *
+ * Anything unparseable, non-finite or out of range falls back to the default,
+ * so a bad parameter narrows to the intended behaviour rather than widening the
+ * query behind it.
+ */
+function clampInt(raw: string | null, fallback: number, min: number, max: number): number {
+  if (raw === null) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
 
 function authorized(req: Request): boolean {
   if (!API_TOKEN) return true;
@@ -637,7 +657,11 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
       metricsCache = { ts: snap.ts, body: renderPrometheus(snap) };
     }
     return new Response(metricsCache.body + renderServerMetrics(), {
-      headers: { "content-type": PROMETHEUS_CONTENT_TYPE, "cache-control": "no-store" },
+      headers: {
+        "content-type": PROMETHEUS_CONTENT_TYPE,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
     });
   }
 
@@ -793,8 +817,14 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
      */
     if (pathname === "/api/runs" && req.method === "GET") {
       if (!durable) return json({ runs: [], summary: null, disabled: true });
-      const limit = Math.min(500, Number(url.searchParams.get("limit") ?? 50) || 50);
-      const sinceDays = Number(url.searchParams.get("days") ?? 7) || 7;
+      /*
+       * Both bounds are floors as well as ceilings. A negative LIMIT is no
+       * limit at all in SQLite, so `?limit=-1` would return every run row
+       * ever written; a negative window resolves to a cutoff in the future
+       * and reports an empty fleet.
+       */
+      const limit = clampInt(url.searchParams.get("limit"), 50, 1, 500);
+      const sinceDays = clampInt(url.searchParams.get("days"), 7, 1, 3650);
       return json({
         runs: durable.runs(limit),
         summary: durable.summary(Date.now() - sinceDays * 86_400_000),
@@ -805,7 +835,7 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
 
     if (pathname === "/api/runs/samples" && req.method === "GET") {
       if (!durable) return json({ samples: [] });
-      const sinceDays = Number(url.searchParams.get("days") ?? 1) || 1;
+      const sinceDays = clampInt(url.searchParams.get("days"), 1, 1, 3650);
       const endpoint = url.searchParams.get("endpoint") ?? undefined;
       return json({ samples: durable.samples(Date.now() - sinceDays * 86_400_000, endpoint) });
     }

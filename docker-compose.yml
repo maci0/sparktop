@@ -33,6 +33,8 @@ services:
       SPARKTOP_TOKEN: "${SPARKTOP_TOKEN:-}"
       # Set to 1 where the dashboard is visible to people who should only read it.
       SPARKTOP_DISABLE_CONTROL: "${SPARKTOP_DISABLE_CONTROL:-0}"
+      # Optional: refuse SSH host keys that are not already pinned.
+      SPARKTOP_STRICT_HOST_KEYS: "${SPARKTOP_STRICT_HOST_KEYS:-}"
       # Poll intervals. Left empty, the server's own defaults apply: 5000 and
       # 30000. The fast tier interrupts a node that is serving a model, so
       # setting 1000 to "be more responsive" costs more than it reports.
