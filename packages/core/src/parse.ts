@@ -7,7 +7,7 @@
  * take down a poll cycle.
  */
 
-import { RS, US } from "./probe.ts";
+import { RS, US, type DiscoveredEndpoint } from "./probe.ts";
 import type {
   DiskMetrics,
   DockerContainer,
@@ -37,6 +37,9 @@ const num = (s: string | undefined): number => {
   const n = Number(s.trim());
   return Number.isFinite(n) ? n : 0;
 };
+
+/** nvidia-smi reports memory in MiB. */
+const MIB = 1024 * 1024;
 
 /** Parse a value that nvidia-smi may report as `[N/A]` or `[Not Supported]`. */
 export function nvidiaNum(s: string | undefined): number | null {
@@ -223,7 +226,7 @@ export function parseGpuQuery(body: string | undefined): RawGpu[] {
     if (f.length < 12) continue;
     const mb = (s: string | undefined) => {
       const n = nvidiaNum(s);
-      return n === null ? null : n * 1024 * 1024;
+      return n === null ? null : n * MIB;
     };
     out.push({
       index: num(f[0]),
@@ -262,7 +265,7 @@ export function parseGpuProcs(body: string | undefined): GpuProcess[] {
       pid,
       name: f[1] ?? "",
       type: "compute",
-      vramBytes: (nvidiaNum(f[2]) ?? 0) * 1024 * 1024,
+      vramBytes: (nvidiaNum(f[2]) ?? 0) * MIB,
     });
   }
   return out;
@@ -315,7 +318,7 @@ export function parseGpuGraphics(body: string | undefined): GpuProcess[] {
       pid,
       name: f[typeIdx + 1] ?? "",
       type: f[typeIdx] === "G" ? "graphics" : "compute",
-      vramBytes: mib ? num(mib[1]) * 1024 * 1024 : 0,
+      vramBytes: mib ? num(mib[1]) * MIB : 0,
     });
   }
   return out;
@@ -499,8 +502,8 @@ export function parseCarrier(body: string | undefined): Map<string, boolean> {
 
 /** Parse `rate` text such as "200 Gb/sec (2X NDR)" into Gb/s. */
 export function parseRateGbps(rate: string): number {
-  const m = /^([\d.]+)\s*Gb/.exec(rate.trim());
-  return m?.[1] ? Number(m[1]) : 0;
+  const n = Number(/^([\d.]+)\s*Gb/.exec(rate.trim())?.[1] ?? NaN);
+  return Number.isFinite(n) ? n : 0;
 }
 
 /** `ip -o -4 addr show` -> interface -> ["10.100.232.1/24", ...] */
@@ -693,10 +696,8 @@ export function parseCpuInfo(body: string | undefined): { cores: number; model: 
 // ---------------------------------------------------------------------------
 
 /** Discovery output: `PORT<US>8888<US>metrics` per identified server. */
-export function parseDiscoveredEndpoints(
-  body: string | undefined
-): { port: number; kind: "metrics" | "ollama" | "openai"; model?: string }[] {
-  const out: { port: number; kind: "metrics" | "ollama" | "openai"; model?: string }[] = [];
+export function parseDiscoveredEndpoints(body: string | undefined): DiscoveredEndpoint[] {
+  const out: DiscoveredEndpoint[] = [];
   const seen = new Set<number>();
   for (const line of lines(body)) {
     const f = line.split(US);
@@ -727,11 +728,11 @@ export function parseDiscoveredEndpoints(
  */
 export function parseInferenceScrapes(
   body: string | undefined
-): { port: number; kind: string; body: string }[] {
-  const out: { port: number; kind: string; body: string }[] = [];
+): { port: number; kind: DiscoveredEndpoint["kind"]; body: string }[] {
+  const out: { port: number; kind: DiscoveredEndpoint["kind"]; body: string }[] = [];
   if (!body) return out;
   const END = `${US}END${US}`;
-  let cur: { port: number; kind: string; body: string } | null = null;
+  let cur: { port: number; kind: DiscoveredEndpoint["kind"]; body: string } | null = null;
   const buf: string[] = [];
 
   const flush = () => {
@@ -747,7 +748,15 @@ export function parseInferenceScrapes(
     if (line.startsWith(`EP${US}`)) {
       flush();
       const f = line.split(US);
-      cur = { port: num(f[1]), kind: (f[2] ?? "").trim(), body: "" };
+      const kind = (f[2] ?? "").trim();
+      // The header is written by the probe, which only ever emits a known kind;
+      // an unrecognised one is a probe from a newer build, and its body is
+      // Prometheus metrics by default.
+      cur = {
+        port: num(f[1]),
+        kind: kind === "ollama" || kind === "openai" ? kind : "metrics",
+        body: "",
+      };
       continue;
     }
     if (line.includes(END)) {
@@ -764,6 +773,9 @@ export function parseInferenceScrapes(
 // ---------------------------------------------------------------------------
 // PCIe geometry
 // ---------------------------------------------------------------------------
+
+/** TLP headers, ACKs and flow-control credits cost this much at realistic sizes. */
+const TLP_EFFICIENCY = 0.8;
 
 /**
  * Usable throughput of a PCIe link, in Gb/s.
@@ -786,7 +798,6 @@ export function pcieThroughputGbps(speed: string | undefined, width: string | un
   const lanes = Number(String(width).trim().replace(/^x/i, ""));
   if (!Number.isFinite(gts) || !Number.isFinite(lanes) || gts <= 0 || lanes <= 0) return null;
   const encoding = gts >= 8 ? 128 / 130 : 0.8;
-  const TLP_EFFICIENCY = 0.8;
   return Math.round(gts * lanes * encoding * TLP_EFFICIENCY * 10) / 10;
 }
 

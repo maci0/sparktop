@@ -461,9 +461,7 @@ export class NodeCollector extends EventEmitter {
         disks: parseDisks(s.disks),
         addresses: parseIpAddr(s.addr),
         netInfo: parseNetInfo(s.netinfo),
-        fabricMap: parseFabricMap(s.fabricmap),
         docker,
-        loaded: true,
       };
 
       /*
@@ -572,7 +570,7 @@ export class NodeCollector extends EventEmitter {
     const sensors = parseHwmon(s.hwmon);
 
     // --- GPU -------------------------------------------------------------
-    const gpu = this.buildGpu(s, memory.totalBytes, sensors);
+    const gpu = this.buildGpu(s, memory.totalBytes);
     if (gpu?.temperatureC != null) {
       sensors.unshift({ id: "gpu:0", label: "GPU", kind: "gpu", tempC: gpu.temperatureC });
     }
@@ -883,11 +881,7 @@ export class NodeCollector extends EventEmitter {
     return out;
   }
 
-  private buildGpu(
-    s: Record<string, string>,
-    systemMemTotal: number,
-    _sensors: ThermalSensor[]
-  ): GpuMetrics | null {
+  private buildGpu(s: Record<string, string>, systemMemTotal: number): GpuMetrics | null {
     const gpus = parseGpuQuery(s.gpu);
     const g = gpus[0];
     if (!g) return null;
@@ -1105,9 +1099,7 @@ interface SlowState {
   disks: ReturnType<typeof parseDisks>;
   addresses: Map<string, string[]>;
   netInfo: ReturnType<typeof parseNetInfo>;
-  fabricMap: Map<string, string>;
   docker: { available: boolean; containers: DockerContainer[] };
-  loaded: boolean;
 }
 
 function emptySlow(): SlowState {
@@ -1119,9 +1111,7 @@ function emptySlow(): SlowState {
     disks: [],
     addresses: new Map(),
     netInfo: new Map(),
-    fabricMap: new Map(),
     docker: { available: false, containers: [] },
-    loaded: false,
   };
 }
 

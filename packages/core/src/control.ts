@@ -109,6 +109,10 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
       stream.on("data", (d: Buffer) => (stdout += d.toString()));
       stream.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
       stream.on("exit", (code: number) => (exitCode = code));
+      stream.on("error", (e: Error) => {
+        clearTimeout(timer);
+        reject(e);
+      });
       stream.on("close", () => {
         clearTimeout(timer);
         resolve({
@@ -327,9 +331,11 @@ export async function planImageSwap(
     strategy: "recreate",
     steps: [
       `docker pull ${ref}`,
-      `docker rename ${name} ${name}-sparktop-old`,
-      `docker stop -t 30 ${name}-sparktop-old`,
-      `docker run -d --name ${name} <captured configuration> ${ref}`,
+      // The name comes from the node, not from the operator, so it is quoted
+      // rather than trusted the way the validated id above is.
+      `docker rename ${shellQuote(name)} ${shellQuote(`${name}-sparktop-old`)}`,
+      `docker stop -t 30 ${shellQuote(`${name}-sparktop-old`)}`,
+      `docker run -d --name ${shellQuote(name)} <captured configuration> ${ref}`,
     ],
     warnings,
   };

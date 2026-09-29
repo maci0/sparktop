@@ -48,12 +48,12 @@ export const serverMetrics = {
   startedAt: Date.now(),
 
   /** `{route,method,status}` -> count. Status is the class, not the code. */
-  requests: new Map<string, { key: string; count: number }>(),
+  requests: new Map<string, Counter>(),
   /** `{route,method}` -> histogram of server-side handling time. */
   durations: new Map<string, { key: string; hist: Histogram }>(),
-  inFlight: new Map<string, { key: string; count: number }>(),
+  inFlight: new Map<string, Counter>(),
   /** `{source}` -> count. Sources are a fixed set named below. */
-  errors: new Map<string, { key: string; count: number }>(),
+  errors: new Map<string, Counter>(),
   socketClients: 0,
   socketConnections: 0,
   snapshots: 0,

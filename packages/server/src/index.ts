@@ -345,6 +345,20 @@ const json = (data: unknown, status = 200): Response =>
 
 const err = (message: string, status = 400): Response => json({ error: message }, status);
 
+/**
+ * Read a JSON request body, or hand back the 400 that says it is not one.
+ *
+ * Every mutating route needs the same guard, and the shape it accepts differs
+ * per route, so the body type is the caller's to name.
+ */
+async function readBody<T>(req: Request): Promise<{ ok: true; value: T } | { ok: false; response: Response }> {
+  try {
+    return { ok: true, value: (await req.json()) as T };
+  } catch {
+    return { ok: false, response: err("Invalid JSON body") };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Request instrumentation
 // ---------------------------------------------------------------------------
@@ -649,13 +663,9 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
         staleSnapshotMs: ageMs === null ? null : Math.round(ageMs),
         staleThresholdMs: STALE_SNAPSHOT_MS,
         nodesOnline: latest?.totals.nodesOnline ?? 0,
-        reason: !watching
-          ? null
-          : stale
-            ? ageMs === null
-              ? "no snapshot collected yet"
-              : "snapshot is stale"
-            : null,
+        // `stale` already folds in `watching`, so this one level covers both
+        // the not-watching and the watching-and-fresh cases.
+        reason: !stale ? null : ageMs === null ? "no snapshot collected yet" : "snapshot is stale",
       },
       stale ? 503 : 200
     );
@@ -724,26 +734,18 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
      * on success, what was found on the far end.
      */
     if (pathname === "/api/nodes/test" && req.method === "POST") {
-      let input: NodeInput;
+      const parsed = await readBody<NodeInput>(req);
+      if (!parsed.ok) return parsed.response;
       try {
-        input = (await req.json()) as NodeInput;
-      } catch {
-        return err("Invalid JSON body");
-      }
-      try {
-        return json(await testNodeConnection(input));
+        return json(await testNodeConnection(parsed.value));
       } catch (e) {
         return json({ ok: false, error: (e as Error).message });
       }
     }
 
     if (pathname === "/api/nodes" && req.method === "POST") {
-      let input: NodeInput;
-      try {
-        input = (await req.json()) as NodeInput;
-      } catch {
-        return err("Invalid JSON body");
-      }
+      const parsed = await readBody<NodeInput>(req);
+      if (!parsed.ok) return parsed.response;
       try {
         /*
          * A repeated POST for a machine already in the registry updates that
@@ -751,7 +753,7 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
          * lookup and the add share one synchronous block, so two requests
          * arriving together cannot both decide the node is new.
          */
-        const { node, created } = upsertNodeConfig(monitor.config.nodes, buildNodeConfig(input));
+        const { node, created } = upsertNodeConfig(monitor.config.nodes, buildNodeConfig(parsed.value));
         monitor.addNode(node);
         await persist();
         broadcastConfig();
@@ -888,12 +890,9 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
       if (req.method === "PATCH") {
         const existing = monitor.config.nodes.find((n) => n.id === id);
         if (!existing) return err("No such node", 404);
-        let patch: Partial<NodeInput>;
-        try {
-          patch = (await req.json()) as Partial<NodeInput>;
-        } catch {
-          return err("Invalid JSON body");
-        }
+        const parsed = await readBody<Partial<NodeInput>>(req);
+        if (!parsed.ok) return parsed.response;
+        const patch = parsed.value;
         try {
           const merged = buildNodeConfig(
             {

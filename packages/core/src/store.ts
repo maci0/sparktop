@@ -30,6 +30,11 @@ export const DEFAULT_RETENTION_DAYS = 30;
 /** A gap longer than this ends a run rather than bridging it. */
 const RUN_GAP_MS = 5 * 60_000;
 
+const MS_PER_DAY = 86_400_000;
+
+/** How often retention runs, measured against the data's own clock. */
+const PRUNE_INTERVAL_MS = 3_600_000;
+
 export interface RunRecord {
   id: number;
   nodeId: string;
@@ -221,7 +226,7 @@ export class HistoryDb {
      * perfectly current by its own timeline. Hourly is far more often than
      * needed to hold the file at a steady size.
      */
-    if (snap.ts - this.lastPruneAt >= 3_600_000) {
+    if (snap.ts - this.lastPruneAt >= PRUNE_INTERVAL_MS) {
       this.lastPruneAt = snap.ts;
       this.prune(snap.ts);
     }
@@ -340,7 +345,7 @@ export class HistoryDb {
   /** Delete anything past the retention window. */
   prune(now = Date.now()): { samples: number; runs: number } {
     const days = this.opts.retentionDays ?? DEFAULT_RETENTION_DAYS;
-    const cutoff = now - days * 86_400_000;
+    const cutoff = now - days * MS_PER_DAY;
     const samples = this.db.query(`DELETE FROM samples WHERE ts < ?`).run(cutoff).changes;
     // Only closed runs are prunable; an open one is still happening however old.
     const runs = this.db

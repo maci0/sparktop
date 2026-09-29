@@ -406,6 +406,8 @@ export function histogramLifetimeMean(h: HistogramTotals | undefined): number | 
   return h.sum / h.count;
 }
 
+type EngineReadingNumber = Exclude<keyof EngineReading, "engine" | "engineLabel" | "models" | "latency">;
+
 /** Turn a scraped /metrics body into engine-neutral numbers. */
 export function readMetrics(metricsText: string): EngineReading | null {
   const spec = detectEngine(metricsText);
@@ -425,8 +427,8 @@ export function readMetrics(metricsText: string): EngineReading | null {
     // regardless of what the engine called its own.
     if (h) reading.latency[key] = { sum: h.sum * spec.latencyUnit, count: h.count };
   }
-  const set = <K extends keyof EngineReading>(k: K, v: EngineReading[K]) => {
-    if (v !== undefined && Number.isFinite(v as number)) reading[k] = v;
+  const set = <K extends EngineReadingNumber>(k: K, v: EngineReading[K]) => {
+    if (typeof v === "number" && Number.isFinite(v)) reading[k] = v;
   };
   set("requestsRunning", sumMetric(samples, spec.running));
   set("requestsWaiting", sumMetric(samples, spec.waiting));
@@ -467,8 +469,15 @@ export function readOllama(psJson: string): EngineReading | null {
 export function readOpenAiModels(json: string): string[] {
   try {
     const parsed = JSON.parse(json) as { data?: { id?: string }[] };
-    return (parsed.data ?? []).map((m) => m.id ?? "").filter(Boolean);
+    if (!Array.isArray(parsed?.data)) return [];
+    return parsed.data.map((m) => m.id ?? "").filter(Boolean);
   } catch {
     return [];
   }
 }
+
+/**
+ * Ports never worth probing: SSH, DNS, printing, and sparktop itself. Keeping
+ * this small matters because every entry is a request per discovery cycle.
+ */
+export const SKIP_PORTS = new Set([22, 25, 53, 111, 123, 631, 2049, 3306, 5432, 5757, 6379, 9090]);

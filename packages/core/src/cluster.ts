@@ -27,6 +27,7 @@ import type {
   FabricSummary,
   NodeConfig,
   NodeSnapshot,
+  ThermalSensor,
 } from "./types.ts";
 
 const BYTES_TO_GBPS = 8 / 1e9;
@@ -343,6 +344,25 @@ function agrees(x: number, y: number): boolean {
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/**
+ * Critical point per sensor kind, for firmware that does not report one.
+ *
+ * A Spark's sensors have very different limits: NVMe reports a critical point
+ * near 85°C while the ConnectX-7 ASICs report 105°C. A single global number
+ * either cries wolf over a NIC doing exactly what it should, or stays silent
+ * while an SSD cooks.
+ */
+const SENSOR_LIMIT_C: Record<ThermalSensor["kind"], number> = {
+  soc: 100,
+  gpu: 100,
+  nvme: 85,
+  nic: 105,
+  wifi: 100,
+  other: 100,
+};
+
+const SEVERITY_ORDER: Record<ClusterWarning["severity"], number> = { error: 0, warn: 1 };
+
 function summarizeFabric(
   nodes: NodeSnapshot[],
   links: FabricLink[],
@@ -474,20 +494,13 @@ function buildWarnings(
     if (n.status !== "online") continue;
 
     /*
-     * Temperature, judged per sensor rather than against one global number.
-     *
-     * A Spark's sensors have very different limits: NVMe reports a critical
-     * point near 85°C while the ConnectX-7 ASICs report 105°C. Comparing the
-     * hottest reading in the machine to a single threshold therefore either
-     * cries wolf over a NIC doing exactly what it should, or stays silent while
-     * an SSD cooks. Each sensor is scored against its own critical point where
-     * firmware reports one, and against a limit chosen for its kind where it
-     * does not.
+     * Temperature, judged per sensor rather than against one global number: each
+     * sensor is scored against its own critical point where firmware reports
+     * one, and against a limit chosen for its kind where it does not.
      */
-    const FALLBACK_LIMIT: Record<string, number> = { soc: 100, gpu: 100, nvme: 85, nic: 105, wifi: 100, other: 100 };
-    let worst: { sensor: (typeof n.thermal.sensors)[number]; limit: number; ratio: number } | null = null;
+    let worst: { sensor: ThermalSensor; limit: number; ratio: number } | null = null;
     for (const sensor of n.thermal.sensors) {
-      const limit = sensor.critC ?? FALLBACK_LIMIT[sensor.kind] ?? 100;
+      const limit = sensor.critC ?? SENSOR_LIMIT_C[sensor.kind];
       const ratio = sensor.tempC / limit;
       if (!worst || ratio > worst.ratio) worst = { sensor, limit, ratio };
     }
@@ -549,12 +562,12 @@ function buildWarnings(
       }
     }
 
-    if (n.gpu && n.gpu.vramTotalBytes > 0) {
+    if (g && g.vramTotalBytes > 0) {
       const id = `vram-${n.id}`;
-      const pct = (n.gpu.vramUsedBytes / n.gpu.vramTotalBytes) * 100;
+      const pct = (g.vramUsedBytes / g.vramTotalBytes) * 100;
       if (crosses(id, pct, 95, 92)) {
         add(id, "warn", `${n.label}: GPU memory nearly full`,
-          `${fmtBytes(n.gpu.vramUsedBytes)} of ${fmtBytes(n.gpu.vramTotalBytes)} in use (${pct.toFixed(0)}%).`, [n.id]);
+          `${fmtBytes(g.vramUsedBytes)} of ${fmtBytes(g.vramTotalBytes)} in use (${pct.toFixed(0)}%).`, [n.id]);
       }
     }
 
@@ -590,8 +603,7 @@ function buildWarnings(
     }
   }
 
-  const order = { error: 0, warn: 1 };
-  return w.sort((a, b) => order[a.severity] - order[b.severity]);
+  return w.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 
 
