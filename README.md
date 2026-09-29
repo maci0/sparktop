@@ -586,6 +586,9 @@ Everything is optional; nodes can also be managed at runtime through the API or 
 | `SPARKTOP_WEB_ROOT` | `packages/web/dist` | Built web UI to serve |
 | `SPARKTOP_FAST_MS` | `5000` | Fast tier interval in ms, at least 250 |
 | `SPARKTOP_SLOW_MS` | `30000` | Slow tier interval in ms, at least 1000 and above the fast tier |
+| `SPARKTOP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` — see [Logs](#logs) |
+| `SPARKTOP_SLOW_REQUEST_MS` | `1000` | Handling time above which a request is logged as slow |
+| `SPARKTOP_STALE_SNAPSHOT_MS` | `60000` | Snapshot age at which `/api/ready` reports not ready |
 | `NO_COLOR` | — | Disable TUI colour |
 
 Every numeric variable is checked where it is read: a value that is not a whole
@@ -609,6 +612,7 @@ same thing: use the default.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Liveness. Reachable without a token so orchestration can probe it; node counts are included only for an authorised caller |
+| `GET` | `/api/ready` | Readiness. `503` when nodes are configured but the collector is not producing snapshots; `200` otherwise |
 | `GET` | `/api/snapshot` | Latest `ClusterSnapshot` |
 | `GET` | `/api/history` | Chart history (shared timeline + series) |
 | `GET` | `/api/config` | Nodes with all secrets stripped |
@@ -656,6 +660,71 @@ Two deliberate choices:
 
 When `SPARKTOP_TOKEN` is set the scrape needs it too, as
 `authorization: Bearer <token>`.
+
+#### Metrics about sparktop itself
+
+Everything above describes the *cluster*. These describe the server, and they
+are the ones that catch the failure mode the others cannot: a collector that
+wedges keeps serving a stale dashboard and a flat `sparktop_nodes_online`, so
+no fleet graph moves and nothing looks wrong.
+
+| Metric | Watch it for |
+|---|---|
+| `sparktop_snapshot_age_seconds` | Rising. The collector has stopped producing. Also what `/api/ready` turns `503` on |
+| `sparktop_snapshots_total` | Flat, while a poll interval is long past |
+| `sparktop_server_errors_total{source}` | `request_failed`, `control_failed`, `history_write`, `unhandled_rejection`, `uncaught` |
+| `sparktop_http_requests_total{route,method,status}` | Error rate. `route` is a template, so cardinality is bounded |
+| `sparktop_http_request_duration_seconds{route,method}` | Latency percentiles, and the shape of a slowdown |
+| `sparktop_http_requests_in_flight{route}` | Saturation, and a handler stuck open |
+| `sparktop_websocket_clients` | Dashboards actually connected |
+
+Three alerts are worth writing; the rest is dashboard work:
+
+```yaml
+groups:
+  - name: sparktop
+    rules:
+      # Symptom: the thing people are paged about.
+      - alert: SparktopServingStaleData
+        expr: sparktop_snapshot_age_seconds > 300
+        for: 2m
+        annotations:
+          summary: sparktop has served no fresh snapshot for 5 minutes
+      # Cause: the collector stopped, which is what the above is usually made of.
+      - alert: SparktopCollectorStopped
+        expr: rate(sparktop_snapshots_total[5m]) == 0
+        for: 5m
+      # Symptom: the API itself is failing, as opposed to the cluster being down.
+      - alert: SparktopRequestErrors
+        expr: rate(sparktop_server_errors_total{source=~"request_failed|control_failed"}[5m]) > 0
+        for: 5m
+```
+
+### Logs
+
+One JSON object per line on stdout or stderr, which is what `docker logs`, Loki
+and every aggregation backend can parse without a regex:
+
+```json
+{"ts":"2026-09-29T06:00:50.708Z","level":"info","msg":"control action","route":"/api/nodes","method":"POST","requestId":"f5a25064-750d-428c-9d1f-089ac8a30843","status":201,"durationMs":707.67,"authenticated":true,"outcome":"ok"}
+```
+
+Every request gets a `requestId`, taken from an inbound `x-request-id` when
+there is one, and echoed back on the response so a user can quote it. Node
+transitions carry the node and how long it was out. Errors carry the stack,
+which `JSON.stringify` drops on its own.
+
+What is *not* logged is deliberate. A dashboard client polls `/api/snapshot`
+every second and holds a WebSocket open, so a line per request would be ~86,000
+lines a day of nothing; successful reads are counted and timed in
+`/metrics` instead. What does get a line: a 5xx, a rejected token, a handler
+over `SPARKTOP_SLOW_REQUEST_MS`, every control action, every node going down or
+coming back, and uncaught exceptions and unhandled rejections. A repeating
+fault (history writes, readiness probes) is reported once, then at most once a
+minute, then once more when it clears.
+
+`SPARKTOP_LOG_LEVEL=debug` adds per-request and per-connection lines. It is off
+by default so it can never become the noise floor during an incident.
 
 ## Development
 
