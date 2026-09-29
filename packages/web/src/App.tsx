@@ -242,7 +242,7 @@ function SummaryStrip({ snap }: { snap: ClusterSnapshot }) {
         }]
       : []),
     { label: "VRAM", value: fmtBytes(t.vramUsedBytes), sub: `of ${fmtBytes(t.vramTotalBytes)}`, pct: vramPct, tone: utilTone(vramPct) },
-    { label: "CPU", value: fmtPct(t.cpuUsagePct, 0), sub: `${t.cpuCores} cores`, pct: t.cpuUsagePct, tone: utilTone(t.cpuUsagePct) },
+    { label: "CPU", value: fmtPct(t.cpuUsagePct), sub: `${t.cpuCores} cores`, pct: t.cpuUsagePct, tone: utilTone(t.cpuUsagePct) },
     { label: "Temp", value: fmtTemp(t.maxTempC), sub: "peak" },
     { label: "Power", value: fmtWatts(t.powerDrawW), sub: "GPU" },
     ...(t.inferenceEndpoints > 0

@@ -3,7 +3,7 @@
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
 
 /** Human byte size, base 1024. */
-export function fmtBytes(n: number, digits?: number): string {
+export function fmtBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0 B";
   let v = n;
   let i = 0;
@@ -11,8 +11,7 @@ export function fmtBytes(n: number, digits?: number): string {
     v /= 1024;
     i++;
   }
-  const d = digits ?? (v >= 100 || i === 0 ? 0 : 1);
-  return `${v.toFixed(d)} ${BYTE_UNITS[i]}`;
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${BYTE_UNITS[i]}`;
 }
 
 /**
@@ -41,9 +40,9 @@ export function fmtGbps(gbps: number): string {
   return `${gbps.toFixed(gbps >= 100 ? 0 : gbps >= 10 ? 1 : 2)} Gbps`;
 }
 
-export function fmtPct(n: number, digits = 0): string {
+export function fmtPct(n: number): string {
   if (!Number.isFinite(n)) return "0%";
-  return `${n.toFixed(digits)}%`;
+  return `${n.toFixed(0)}%`;
 }
 
 /** Compact duration, e.g. "3d 4h", "12m 5s". */

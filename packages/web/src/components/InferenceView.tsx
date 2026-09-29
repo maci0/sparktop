@@ -18,8 +18,8 @@ interface Props {
   themeKey: string;
 }
 
-const num = (v: number | null | undefined, suffix = ""): string =>
-  v === null || v === undefined ? "—" : `${Math.round(v * 10) / 10}${suffix}`;
+const num = (v: number | null | undefined): string =>
+  v === null || v === undefined ? "—" : String(Math.round(v * 10) / 10);
 
 export function InferenceView({ nodes, history, themeKey }: Props) {
   const endpoints = nodes.flatMap((n) => n.inference ?? []);

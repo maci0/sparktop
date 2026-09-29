@@ -224,7 +224,7 @@ describe("coreGrid", () => {
 
 describe("columns", () => {
   test("pads a short block so its neighbour stays aligned", () => {
-    const rows = columns([{ lines: ["a"], width: 10 }, { lines: ["b", "c"], width: 10 }], 2).map(plain);
+    const rows = columns([{ lines: ["a"], width: 10 }, { lines: ["b", "c"], width: 10 }]).map(plain);
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(r.length).toBe(22);
   });

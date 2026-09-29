@@ -50,11 +50,9 @@
   /* Status is reserved and never reused as a series color. */
   --status-good: #0ca30c;
   --status-warning: #fab219;
-  --status-serious: #ec835a;
   --status-critical: #d03b3b;
 
   --accent: #5c8f00;
-  --accent-strong: #4f7c00;
   --on-accent: #ffffff;
 
   /*
@@ -100,7 +98,6 @@
     --series-8: #e66767;
 
     --accent: #76b900;
-    --accent-strong: #8fd400;
     --on-accent: #0a1206;
 
     --focus-ring: #76b900;
@@ -137,7 +134,6 @@
   --series-8: #e66767;
 
   --accent: #76b900;
-  --accent-strong: #8fd400;
   --on-accent: #0a1206;
 
   --focus-ring: #76b900;
@@ -167,7 +163,6 @@
   --color-serious: var(--status-serious);
   --color-critical: var(--status-critical-ink);
   --color-accent: var(--accent);
-  --color-accent-strong: var(--accent-strong);
   --color-on-accent: var(--on-accent);
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);

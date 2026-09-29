@@ -43,7 +43,6 @@ interface Props {
   /** Force the y axis to start at zero and span at least this much. */
   minRange?: number;
   fill?: boolean;
-  className?: string;
   /** Theme token, used to force a rebuild when the palette changes. */
   themeKey: string;
 }
@@ -64,7 +63,6 @@ export function TimeChart({
   tickFormat,
   minRange = 1,
   fill = false,
-  className,
   themeKey,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -241,7 +239,6 @@ export function TimeChart({
   return (
     <div
       ref={hostRef}
-      className={className}
       // min-width:0 and overflow:hidden are load-bearing: without them a grid
       // child sizes to its content, an oversized canvas widens the host, and
       // the chart can never shrink back on a narrow viewport.

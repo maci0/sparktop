@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 /** Compact mode trims padding everywhere at once, without prop-drilling. */
 export const DensityContext = createContext<"comfortable" | "compact">("comfortable");
-export const useDensity = () => useContext(DensityContext);
+const useDensity = () => useContext(DensityContext);
 
 export function Card({
   title,
@@ -122,43 +122,6 @@ export function tempTone(c: number | null): "accent" | "warning" | "critical" {
   return c >= 90 ? "critical" : c >= 80 ? "warning" : "accent";
 }
 
-/** Compact inline sparkline. SVG is cheaper than a canvas plot at this size. */
-export function Sparkline({
-  values,
-  colorVar = "--accent",
-  width = 120,
-  height = 28,
-  max,
-}: {
-  values: number[];
-  colorVar?: string;
-  width?: number;
-  height?: number;
-  max?: number;
-}) {
-  if (values.length < 2) {
-    return <svg width={width} height={height} aria-hidden="true" />;
-  }
-  const hi = Math.max(max ?? 0, ...values, 0.0001);
-  const step = width / (values.length - 1);
-  const y = (v: number) => height - 1 - (Math.max(0, v) / hi) * (height - 2);
-  const pts = values.map((v, i) => `${(i * step).toFixed(2)},${y(v).toFixed(2)}`);
-  const area = `M0,${height} L${pts.join(" L")} L${width},${height} Z`;
-  return (
-    <svg width={width} height={height} className="block overflow-visible" aria-hidden="true">
-      <path d={area} fill={`var(${colorVar})`} opacity={0.13} />
-      <polyline
-        points={pts.join(" ")}
-        fill="none"
-        stroke={`var(${colorVar})`}
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 /**
  * Per-core utilisation strip.
  *
@@ -223,19 +186,15 @@ export function Stat({
   label,
   value,
   sub,
-  accent,
 }: {
   label: string;
   value: ReactNode;
   sub?: ReactNode;
-  accent?: string;
 }) {
   return (
     <div className="min-w-0">
       <div className="truncate text-[11px] font-medium uppercase tracking-wide text-ink-muted">{label}</div>
-      <div className="mt-0.5 truncate text-[19px] font-semibold leading-tight text-ink" style={accent ? { color: accent } : undefined}>
-        {value}
-      </div>
+      <div className="mt-0.5 truncate text-[19px] font-semibold leading-tight text-ink">{value}</div>
       {sub !== undefined && <div className="truncate text-[11px] text-ink-secondary">{sub}</div>}
     </div>
   );
@@ -318,12 +277,11 @@ export function SegmentedControl({
 }
 
 /** Legend entry: a colored swatch plus a text label, so identity is never color alone. */
-export function LegendItem({ colorVar, label, value }: { colorVar: string; label: string; value?: string }) {
+export function LegendItem({ colorVar, label }: { colorVar: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-secondary">
       <span className="h-2 w-2 flex-none rounded-[2px]" style={{ background: `var(${colorVar})` }} />
       {label}
-      {value !== undefined && <span className="tnum font-semibold text-ink">{value}</span>}
     </span>
   );
 }

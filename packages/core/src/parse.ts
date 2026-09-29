@@ -155,10 +155,7 @@ export function parseMeminfo(body: string | undefined): MemoryMetrics {
     totalBytes: total,
     availableBytes: available,
     usedBytes: Math.max(0, total - available),
-    freeBytes: kv.get("MemFree") ?? 0,
     cachedBytes: kv.get("Cached") ?? 0,
-    buffersBytes: kv.get("Buffers") ?? 0,
-    sharedBytes: kv.get("Shmem") ?? 0,
     swapTotalBytes: swapTotal,
     swapUsedBytes: Math.max(0, swapTotal - swapFree),
   };

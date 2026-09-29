@@ -394,7 +394,6 @@ export function inferJobs(nodes: NodeSnapshot[], links: FabricLink[]): Distribut
           ...(d?.masterAddr ? { masterAddr: d.masterAddr } : {}),
           members: [],
           totalVramBytes: 0,
-          linkIds: [],
           trafficGbps: 0,
         };
         groups.set(key, job);
@@ -416,7 +415,6 @@ export function inferJobs(nodes: NodeSnapshot[], links: FabricLink[]): Distribut
     const nodeIds = new Set(job.members.map((m) => m.nodeId));
     if (nodeIds.size < 2) continue;
     const related = links.filter((l) => nodeIds.has(l.a.nodeId) && nodeIds.has(l.b.nodeId));
-    job.linkIds = related.map((l) => l.id);
     job.trafficGbps = round2(related.reduce((a, l) => a + l.aToBGbps + l.bToAGbps, 0));
     jobs.push(job);
   }

@@ -175,16 +175,11 @@ export async function containerAction(
   return opts.dryRun ? preview(cmd) : run(client, cmd, (t + 60) * 1000);
 }
 
-export async function pullImage(
-  client: Client,
-  image: string,
-  opts: { dryRun?: boolean } = {}
-): Promise<ControlResult> {
+export async function pullImage(client: Client, image: string): Promise<ControlResult> {
   if (!controlEnabled()) throw new ControlDisabledError();
   const ref = assertImage(image);
-  const cmd = `docker pull ${ref}`;
   // Pulling a multi-GB image over a slow link is normal; allow for it.
-  return opts.dryRun ? preview(cmd) : run(client, cmd, 30 * 60_000);
+  return run(client, `docker pull ${ref}`, 30 * 60_000);
 }
 
 /**

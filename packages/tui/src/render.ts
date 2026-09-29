@@ -330,7 +330,7 @@ function clusterSummary(snap: ClusterSnapshot, W: number): string[] {
     { lines: panel("GPU", gpu, each), width: each },
     { lines: panel("Fabric", fabric, lastW, C.series3), width: lastW },
   ];
-  return [...columns(blocks, 2), ""];
+  return [...columns(blocks), ""];
 }
 
 function composeOverview(
@@ -515,13 +515,13 @@ function nodeBlock(n: NodeSnapshot, st: RenderState, W: number, d: Detail): stri
         dim(`  ${fmtBytes(g?.vramUsedBytes ?? 0)} / ${fmtBytes(g?.vramTotalBytes ?? 0)} unified`),
       ...gauge(vramPct, gaugeW, gh, toneRgbFor(vramPct)),
     ];
-    out.push(...columns([{ lines: left, width: gaugeW }, { lines: right, width: gaugeW }], 2).map((l) => `  ${l}`));
+    out.push(...columns([{ lines: left, width: gaugeW }, { lines: right, width: gaugeW }]).map((l) => `  ${l}`));
     out.push("");
   }
   // CPU and system memory stay as rows: they are context, not headline. The
   // gauge layout has already spent the first two rows on GPU and VRAM.
   for (const [label, pct, text, key] of wide ? rows.slice(2) : rows) {
-    const spark = sw > 0 ? dim(sparkline(st.history.get(`${n.id}:${key}`) ?? [], sw, 100)) : "";
+    const spark = sw > 0 ? dim(sparkline(st.history.get(`${n.id}:${key}`) ?? [], sw)) : "";
     out.push(
       `  ${dim(padEnd(label, 5))}${bar(pct, bw, toneFor(pct))} ${padStart(`${pct.toFixed(0)}%`, 4)} ` +
         `${padEnd(dim(text), 26)}${spark}`

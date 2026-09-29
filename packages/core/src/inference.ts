@@ -472,9 +472,3 @@ export function readOpenAiModels(json: string): string[] {
     return [];
   }
 }
-
-/**
- * Ports never worth probing: SSH, DNS, printing, and sparktop itself. Keeping
- * this small matters because every entry is a request per discovery cycle.
- */
-export const SKIP_PORTS = new Set([22, 25, 53, 123, 631, 5757, 5432, 3306, 6379, 9090, 111, 2049]);

@@ -156,7 +156,6 @@ export class NodeCollector extends EventEmitter {
   private prevCores: CpuTimes[] = [];
   private prevNet = new Map<string, { rx: Sample; tx: Sample }>();
   private prevFabric = new Map<string, { rdmaRx: Sample; rdmaTx: Sample; tcpRx: Sample; tcpTx: Sample }>();
-  private prevFaults = new Map<string, number>();
   /** Cumulative inference counters, for deriving token and request rates. */
   private prevInference = new Map<string, { gen: Sample; prompt: Sample; finished: Sample }>();
   /*
@@ -522,12 +521,11 @@ export class NodeCollector extends EventEmitter {
         variantName: "DGX Spark",
         vendor: "Unknown",
         uptimeSec: 0,
-        bootTime: 0,
       },
       cpu: { cores: 0, model: "", usagePct: 0, perCorePct: [], loadAvg: [0, 0, 0], freqMhz: 0, procsRunning: 0, procsTotal: 0 },
       memory: {
-        totalBytes: 0, usedBytes: 0, availableBytes: 0, freeBytes: 0,
-        cachedBytes: 0, buffersBytes: 0, sharedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0,
+        totalBytes: 0, usedBytes: 0, availableBytes: 0,
+        cachedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0,
       },
       gpu: null,
       thermal: { sensors: [], maxC: null },
@@ -626,7 +624,6 @@ export class NodeCollector extends EventEmitter {
       variantName: variant.name,
       vendor: variant.vendor,
       uptimeSec: load.uptimeSec,
-      bootTime: ts - load.uptimeSec * 1000,
     };
 
     const inference = this.buildInference(s, counterTs);
@@ -1025,9 +1022,6 @@ export class NodeCollector extends EventEmitter {
       const util = (bps: number) => (capacityBps > 0 ? clampPct((bps / capacityBps) * 100) : 0);
 
       const errors = buildErrors(sys);
-      const prevFaults = this.prevFaults.get(ibdev);
-      errors.faultsDelta = prevFaults === undefined ? 0 : Math.max(0, errors.totalFaults - prevFaults);
-      this.prevFaults.set(ibdev, errors.totalFaults);
 
       const hwmonDir = src.fabricHwmon.get(ibdev);
       const tempC = hwmonDir
@@ -1153,7 +1147,6 @@ function buildErrors(sys: { counters: Map<string, number>; hwCounters: Map<strin
     cnpHandled: h("rp_cnp_handled"),
     ecnMarked: h("np_ecn_marked_roce_packets"),
     totalFaults: 0,
-    faultsDelta: 0,
   };
   /*
    * Faults vs congestion. ECN/CNP counters mean the fabric applied

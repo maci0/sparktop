@@ -63,10 +63,7 @@ export interface MemoryMetrics {
   totalBytes: number;
   usedBytes: number;
   availableBytes: number;
-  freeBytes: number;
   cachedBytes: number;
-  buffersBytes: number;
-  sharedBytes: number;
   swapTotalBytes: number;
   swapUsedBytes: number;
 }
@@ -286,7 +283,6 @@ export interface FabricErrors {
   /** Sum of everything above that indicates a genuine fault (not congestion). */
   totalFaults: number;
   /** Change in totalFaults since the previous sample. */
-  faultsDelta: number;
 }
 
 export interface HostInfo {
@@ -309,7 +305,6 @@ export interface HostInfo {
   /** Manufacturer, normalised for display, e.g. "ASUS". */
   vendor: string;
   uptimeSec: number;
-  bootTime: number;
 }
 
 /**
@@ -525,7 +520,6 @@ export interface DistributedJob {
   members: { nodeId: string; nodeLabel: string; containerId: string; containerName: string; rank?: string }[];
   totalVramBytes: number;
   /** Fabric links this job's rendezvous address maps onto. */
-  linkIds: string[];
   /** Aggregate traffic across those links, Gb/s. */
   trafficGbps: number;
 }
@@ -625,10 +619,6 @@ export type ServerMessage =
   | { type: "history"; data: HistoryPayload }
   | { type: "config"; data: { nodes: PublicNodeConfig[]; fastIntervalMs: number; slowIntervalMs: number } }
   | { type: "error"; message: string };
-
-export type ClientMessage =
-  | { type: "subscribe" }
-  | { type: "getHistory" };
 
 /** NodeConfig with all secret material stripped, safe to send to clients. */
 export interface PublicNodeConfig {

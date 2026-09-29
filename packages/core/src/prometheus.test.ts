@@ -22,10 +22,10 @@ function node(over: Partial<NodeSnapshot> = {}): NodeSnapshot {
     info: {
       hostname: "spark-01", osPretty: "", kernel: "", arch: "aarch64", product: null, sysVendor: null,
       productFamily: null, isSpark: true, variant: "asus", variantName: "ASUS Ascent GX10", vendor: "ASUS",
-      uptimeSec: 3600, bootTime: 0,
+      uptimeSec: 3600,
     },
     cpu: { cores: 20, model: "", usagePct: 50, perCorePct: [], loadAvg: [1.5, 1, 1], freqMhz: 0, procsRunning: 0, procsTotal: 0 },
-    memory: { totalBytes: 100, usedBytes: 40, availableBytes: 60, freeBytes: 60, cachedBytes: 0, buffersBytes: 0, sharedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0 },
+    memory: { totalBytes: 100, usedBytes: 40, availableBytes: 60, cachedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0 },
     gpu: null,
     thermal: { sensors: [], maxC: null },
     disks: [],

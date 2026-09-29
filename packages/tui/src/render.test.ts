@@ -16,7 +16,7 @@ function node(id: string, label: string): NodeSnapshot {
     info: {
       hostname: label, osPretty: "", kernel: "", arch: "aarch64", product: null, sysVendor: null,
       productFamily: null, isSpark: true, variant: "asus", variantName: "ASUS Ascent GX10",
-      vendor: "ASUS", uptimeSec: 3600, bootTime: 0,
+      vendor: "ASUS", uptimeSec: 3600,
     },
     cpu: {
       cores: 20, model: "", usagePct: 12,
@@ -24,8 +24,8 @@ function node(id: string, label: string): NodeSnapshot {
       loadAvg: [1, 1, 1], freqMhz: 3900, procsRunning: 1, procsTotal: 900,
     },
     memory: {
-      totalBytes: 130e9, usedBytes: 115e9, availableBytes: 15e9, freeBytes: 15e9,
-      cachedBytes: 0, buffersBytes: 0, sharedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0,
+      totalBytes: 130e9, usedBytes: 115e9, availableBytes: 15e9,
+      cachedBytes: 0, swapTotalBytes: 0, swapUsedBytes: 0,
     },
     gpu: {
       name: "NVIDIA GB10", uuid: "u", driverVersion: "580", cudaVersion: "13", unifiedMemory: true,

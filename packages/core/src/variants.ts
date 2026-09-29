@@ -35,7 +35,6 @@ export interface SparkVariant {
   /** Full product name. */
   name: string;
   /** Short label for dense UI. */
-  shortName: string;
   /** Matched against sys_vendor / board_vendor, lowercased. */
   vendorPatterns: string[];
   /** Matched against product_name / board_name / product_version, lowercased. */
@@ -47,7 +46,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "nvidia",
     vendor: "NVIDIA",
     name: "NVIDIA DGX Spark (Founders Edition)",
-    shortName: "DGX Spark FE",
     vendorPatterns: ["nvidia"],
     productPatterns: ["dgx spark", "gb10"],
   },
@@ -55,7 +53,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "asus",
     vendor: "ASUS",
     name: "ASUS Ascent GX10",
-    shortName: "Ascent GX10",
     vendorPatterns: ["asus", "asustek"],
     productPatterns: ["gx10", "ascent"],
   },
@@ -63,7 +60,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "dell",
     vendor: "Dell",
     name: "Dell Pro Max with GB10",
-    shortName: "Pro Max GB10",
     vendorPatterns: ["dell"],
     productPatterns: ["pro max", "gb10"],
   },
@@ -71,7 +67,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "hp",
     vendor: "HP",
     name: "HP ZGX Nano AI Station",
-    shortName: "ZGX Nano",
     vendorPatterns: ["hp", "hewlett", "hewlett-packard"],
     productPatterns: ["zgx", "nano g1n"],
   },
@@ -79,7 +74,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "lenovo",
     vendor: "Lenovo",
     name: "Lenovo ThinkStation PGX",
-    shortName: "ThinkStation PGX",
     vendorPatterns: ["lenovo"],
     productPatterns: ["pgx", "thinkstation"],
   },
@@ -87,7 +81,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "msi",
     vendor: "MSI",
     name: "MSI EdgeXpert",
-    shortName: "EdgeXpert",
     vendorPatterns: ["msi", "micro-star"],
     productPatterns: ["edgexpert", "ms-c931"],
   },
@@ -95,7 +88,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "gigabyte",
     vendor: "GIGABYTE",
     name: "GIGABYTE AI TOP ATOM",
-    shortName: "AI TOP ATOM",
     vendorPatterns: ["gigabyte", "giga-byte"],
     productPatterns: ["ai top atom", "ai-top", "atom"],
   },
@@ -103,7 +95,6 @@ export const SPARK_VARIANTS: SparkVariant[] = [
     id: "acer",
     vendor: "Acer",
     name: "Acer Veriton GN100",
-    shortName: "Veriton GN100",
     vendorPatterns: ["acer"],
     productPatterns: ["gn100", "veriton"],
   },
@@ -113,7 +104,6 @@ const UNKNOWN: SparkVariant = {
   id: "unknown",
   vendor: "Unknown",
   name: "DGX Spark",
-  shortName: "DGX Spark",
   vendorPatterns: [],
   productPatterns: [],
 };

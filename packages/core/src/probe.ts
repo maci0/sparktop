@@ -237,9 +237,6 @@ date +%s%3N
 `;
 }
 
-/** Default fast probe, before any endpoint has been discovered. */
-export const FAST_PROBE = FAST_PROBE_BASE;
-
 /**
  * Slow tier: inventory and anything expensive.
  *
@@ -439,7 +436,4 @@ export function buildSlowProbe(opts: { identify?: boolean; stats?: boolean } = {
     (opts.stats ? SLOW_PROBE_STATS : "")
   );
 }
-
-/** Every section, for callers that do not track probe state. */
-export const SLOW_PROBE = buildSlowProbe({ identify: true, stats: true });
 

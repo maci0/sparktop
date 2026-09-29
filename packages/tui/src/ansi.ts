@@ -24,13 +24,10 @@ const wrap = (open: string, s: string): string => (COLOR_ENABLED ? `\x1b[${open}
 
 export const bold = (s: string): string => wrap("1", s);
 export const dim = (s: string): string => wrap("2", s);
-export const inverse = (s: string): string => wrap("7", s);
 
 /** 24-bit foreground. Terminals without truecolor degrade gracefully. */
 export const rgb = (r: number, g: number, b: number, s: string): string =>
   wrap(`38;2;${r};${g};${b}`, s);
-export const bgRgb = (r: number, g: number, b: number, s: string): string =>
-  wrap(`48;2;${r};${g};${b}`, s);
 
 /**
  * Palette, mirroring the web UI's tokens so both surfaces read the same.
@@ -49,7 +46,6 @@ export const TONE = {
   series1: [0x39, 0x87, 0xe5],
   series2: [0xd9, 0x59, 0x26],
   series3: [0x19, 0x9e, 0x70],
-  series4: [0xc9, 0x85, 0x00],
   good: [0x0c, 0xa3, 0x0c],
   warning: [0xfa, 0xb2, 0x19],
   critical: [0xd0, 0x3b, 0x3b],
@@ -66,7 +62,6 @@ export const C = {
   series1: (s: string) => rgb(...TONE.series1, s),
   series2: (s: string) => rgb(...TONE.series2, s),
   series3: (s: string) => rgb(...TONE.series3, s),
-  series4: (s: string) => rgb(...TONE.series4, s),
   good: (s: string) => rgb(...TONE.good, s),
   warning: (s: string) => rgb(...TONE.warning, s),
   critical: (s: string) => rgb(...TONE.critical, s),
@@ -140,12 +135,12 @@ const BLOCKS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
  * one competes with the bar for attention at exactly the width where the bar is
  * hardest to see.
  */
-export function bar(pct: number, width: number, color: (s: string) => string = C.series1, tone?: Rgb): string {
+export function bar(pct: number, width: number, color: (s: string) => string): string {
   const clamped = Math.max(0, Math.min(100, pct));
   const exact = (clamped / 100) * width;
   const full = Math.floor(exact);
   const rem = Math.floor((exact - full) * 8);
-  const rgbTone = tone ?? toneRgbFor(clamped);
+  const rgbTone = toneRgbFor(clamped);
 
   const solid =
     full > 0
@@ -163,10 +158,10 @@ export function bar(pct: number, width: number, color: (s: string) => string = C
  * single row of text.
  */
 const SPARK = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
-export function sparkline(values: number[], width: number, max?: number): string {
+export function sparkline(values: number[], width: number): string {
   if (!values.length) return " ".repeat(width);
   const slice = values.slice(-width);
-  const hi = Math.max(max ?? 0, ...slice, 0.0001);
+  const hi = Math.max(...slice, 0.0001);
   const out = slice
     .map((v) => SPARK[Math.min(7, Math.max(0, Math.round((Math.max(0, v) / hi) * 7)))]!)
     .join("");
@@ -247,14 +242,12 @@ export function chart(values: number[], width: number, height: number, opts: Cha
   let prevY: number | null = null;
   for (let i = 0; i < slice.length; i++) {
     const x = offset + i;
-    if (x < 0) continue;
     const y = yOf(slice[i]!);
     const from = prevY === null ? y : prevY;
     const [a, b] = from <= y ? [from, y] : [y, from];
     for (let yy = a; yy <= b; yy++) {
       const cellRow = Math.floor(yy / 4);
       const cellCol = Math.floor(x / 2);
-      if (cellRow < 0 || cellRow >= height || cellCol < 0 || cellCol >= plotW) continue;
       const bit = x % 2 === 0 ? DOTS_LEFT[yy % 4]! : DOTS_RIGHT[yy % 4]!;
       cells[cellRow]![cellCol]! |= bit;
     }
@@ -284,7 +277,6 @@ export const screen = {
   home: "\x1b[H",
   clear: "\x1b[2J",
   clearLine: "\x1b[K",
-  clearBelow: "\x1b[J",
 };
 
 export const BOX = {
@@ -349,13 +341,13 @@ export function coreBars(values: number[], toneOf: (pct: number) => (s: string) 
  * interesting below the fold. Each block is padded to its own width so a short
  * one does not drag the blocks beside it out of alignment.
  */
-export function columns(blocks: { lines: string[]; width: number }[], gap = 1): string[] {
+export function columns(blocks: { lines: string[]; width: number }[]): string[] {
   const visible2 = blocks.filter((b) => b.lines.length > 0);
   if (visible2.length === 0) return [];
   if (visible2.length === 1) return visible2[0]!.lines;
 
   const rows = Math.max(...visible2.map((b) => b.lines.length));
-  const sep = " ".repeat(gap);
+  const sep = "  ";
   const out: string[] = [];
   for (let r = 0; r < rows; r++) {
     out.push(visible2.map((b) => padEnd(b.lines[r] ?? "", b.width)).join(sep));
@@ -370,11 +362,11 @@ export function columns(blocks: { lines: string[]; width: number }[], gap = 1): 
  * panel reads at a glance from across a room, which is the point of leaving a
  * dashboard running on a spare screen.
  */
-export function gauge(pct: number, width: number, height: number, color: Rgb, label?: string): string[] {
+export function gauge(pct: number, width: number, height: number, color: Rgb): string[] {
   if (width < 4 || height < 1) return [];
   const clamped = Math.max(0, Math.min(100, pct));
   const filled = Math.round((clamped / 100) * width);
-  const text = label ?? `${clamped.toFixed(0)}%`;
+  const text = `${clamped.toFixed(0)}%`;
 
   /*
    * The label sits on the middle row, centred inside the filled block where it
@@ -405,7 +397,6 @@ export function gauge(pct: number, width: number, height: number, color: Rgb, la
       return `${onFill ? "f" : "t"}${ch === " " ? "" : "x"}`;
     };
     const emit = (from: number, to: number): void => {
-      if (to <= from) return;
       const onFill = from < filled;
       const bg = onFill ? color : TRACK;
       let body = "";
@@ -478,10 +469,3 @@ export function coreGrid(
   return out;
 }
 
-/** A section heading rule: "── Title ───────────". */
-export function rule(title: string, width: number): string {
-  const label = ` ${title} `;
-  const left = BOX.h.repeat(2);
-  const right = BOX.h.repeat(Math.max(0, width - visibleLength(label) - 2));
-  return dim(left) + bold(C.ink(label)) + dim(right);
-}

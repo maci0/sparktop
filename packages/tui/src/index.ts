@@ -107,7 +107,6 @@ function recordHistory(snap: ClusterSnapshot): void {
   push("cluster:gpu", avgGpu(snap));
   push("cluster:fabric", snap.fabric.totalTrafficGbps);
   push("cluster:tokens", snap.totals.tokensPerSec);
-  push("cluster:power", snap.totals.powerDrawW);
 }
 
 /** Mean GPU utilisation across online nodes, 0-100. */

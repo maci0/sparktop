@@ -22,7 +22,7 @@ const SALT = Buffer.from("sparktop.credential.v1");
 let cachedKey: Buffer | null = null;
 let cachedSecret: string | null = null;
 
-export class MissingSecretError extends Error {
+class MissingSecretError extends Error {
   constructor() {
     super(
       "SPARKTOP_SECRET is not set. It is required to store or read encrypted " +
@@ -71,10 +71,6 @@ export function decryptSecret(sealed: string): string {
       "Failed to decrypt node credential. SPARKTOP_SECRET likely differs from the one used to store it."
     );
   }
-}
-
-export function isEncrypted(s: string): boolean {
-  return s.startsWith(PREFIX);
 }
 
 /** Constant-time string comparison, for optional API token checks. */
