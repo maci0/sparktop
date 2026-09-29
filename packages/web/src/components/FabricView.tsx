@@ -382,7 +382,7 @@ function NodeMeter({
       <text x={x + w} y={y - 4} textAnchor="end" className="tnum" style={{ fontSize: 9, fill: "var(--text-secondary)" }}>
         {value}
       </text>
-      <rect x={x} y={y} width={w} height={4} rx={2} fill="var(--surface-3, var(--axis))" opacity={0.55} />
+      <rect x={x} y={y} width={w} height={4} rx={2} fill="var(--surface-2)" opacity={0.55} />
       {/* The width is the only thing that changes between snapshots, so a CSS
           transition on it turns a 1Hz step into a continuous movement. */}
       <rect x={x} y={y} width={(w * clamped) / 100} height={4} rx={2} fill={tone} className="topo-meter" />

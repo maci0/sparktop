@@ -1,0 +1,43 @@
+<!--
+  The mark: three Sparks on a ring, cabled to each other.
+
+  It is the interconnect topology from the Fabric view at 16px — the diagram the
+  product has no substitute for, since no other node monitor draws the RDMA
+  fabric between your machines. The step values are the web tokens, carried
+  across as literals because an SVG favicon cannot read the document's custom
+  properties; the media query keeps the mark on the right step in both themes.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="sparktop">
+  <style>
+    .plate { fill: #f2f3f1 }
+    .cable { stroke: #52514e }
+    .node { fill: #5c8f00 }
+    .halo { stroke: #5c8f00 }
+    @media (prefers-color-scheme: dark) {
+      .plate { fill: #0a0a0a }
+      .cable { stroke: #898781 }
+      .node { fill: #76b900 }
+      .halo { stroke: #76b900 }
+    }
+  </style>
+
+  <rect class="plate" width="32" height="32" rx="7" />
+
+  <!-- Cables first, so the nodes sit on top of them the way the diagram draws. -->
+  <g class="cable" stroke-width="1.75" stroke-linecap="round" opacity="0.85" fill="none">
+    <path d="M16 8.5 7.5 23M16 8.5l8.5 14.5M7.5 23h17" />
+  </g>
+
+  <!-- Halo behind each machine, the same ring the topology view breathes. -->
+  <g class="halo" fill="none" stroke-width="1.5" opacity="0.28">
+    <circle cx="16" cy="8.5" r="5.4" />
+    <circle cx="7.5" cy="23" r="5.4" />
+    <circle cx="24.5" cy="23" r="5.4" />
+  </g>
+
+  <g class="node">
+    <circle cx="16" cy="8.5" r="3.1" />
+    <circle cx="7.5" cy="23" r="3.1" />
+    <circle cx="24.5" cy="23" r="3.1" />
+  </g>
+</svg>
