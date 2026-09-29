@@ -35,11 +35,6 @@ interface Labelled {
   key: string;
 }
 
-/** A labelled monotonic count. */
-interface Counter extends Labelled {
-  count: number;
-}
-
 interface Duration {
   key: string;
   hist: Histogram;

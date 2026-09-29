@@ -38,6 +38,7 @@
     "scan:osv": "osv-scanner scan source -r ."
   },
   "devDependencies": {
+    "@sparktop/core": "workspace:*",
     "@types/bun": "^1.1.14",
     "typescript": "^5.7.2"
   }

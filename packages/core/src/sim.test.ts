@@ -141,7 +141,12 @@ class FakeNode {
 class FakeTransport implements NodeTransport {
   private closed = false;
 
-  constructor(private readonly clock: ManualClock, private readonly node: FakeNode) {}
+  constructor(
+    private readonly clock: ManualClock,
+    private readonly node: FakeNode,
+    /** Simulated delay before the session reports ready. */
+    private readonly readyMs: number
+  ) {}
 
   connect(_auth: ConnectConfig): NodeSession {
     const listeners: Record<string, ((...args: never[]) => void)[]> = {};
@@ -150,7 +155,7 @@ class FakeTransport implements NodeTransport {
     // collector has finished authenticating and subscribed.
     this.clock.setTimeout(() => {
       if (!this.closed) for (const l of listeners.ready ?? []) l();
-    }, 5);
+    }, this.readyMs);
     return {
       on(event: "ready" | "error" | "close", listener: (...args: never[]) => void): void {
         (listeners[event] ??= []).push(listener);
@@ -202,7 +207,16 @@ async function run(seed: number, steps: number, failAt: number[] = []): Promise<
   // One transport per node, and each one is wired to its own script.
   const transports = new Map<string, NodeTransport>();
   for (const n of nodes) {
-    transports.set(n.host, new FakeTransport(clock, new FakeNode(n, seed + n.id.charCodeAt(0), failAt)));
+    /*
+     * A distinct ready delay per node, so the order the collector learns about
+     * them is a property of the script. `connect` is reached after a real file
+     * read of the key, and two of those finish in whatever order the machine
+     * happens to schedule them: left to that, which node's snapshot lands in
+     * this simulated instant rather than the next depends on how busy the
+     * runner is, and a run stops being a function of its seed alone.
+     */
+    const readyMs = 5 * (transports.size + 1);
+    transports.set(n.host, new FakeTransport(clock, new FakeNode(n, seed + n.id.charCodeAt(0), failAt), readyMs));
   }
 
   const cfg: AppConfig = {

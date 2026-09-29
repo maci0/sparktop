@@ -51,6 +51,7 @@ class FastOnlySession extends EventEmitter {
   withControl<T>(fn: (client: Client) => Promise<T>): Promise<T> {
     return fn({} as unknown as Client);
   }
+
   end(): void {}
 }
 
