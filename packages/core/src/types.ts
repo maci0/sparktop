@@ -78,7 +78,7 @@ export interface GpuProcess {
   /** VRAM held by this process. On unified-memory parts this is the GPU
    *  allocation as reported by NVML, not the process RSS. */
   vramBytes: number;
-  user?: string;
+  user?: string | undefined;
   cpuPct?: number;
   rssBytes?: number;
   /** Elapsed wall time, seconds. */
@@ -156,7 +156,7 @@ export interface DockerContainer {
   cpuPct?: number;
   memUsedBytes?: number;
   memLimitBytes?: number;
-  networkMode?: string;
+  networkMode?: string | undefined;
   /** True when this container has a process holding GPU memory. */
   usesGpu?: boolean;
   gpuVramBytes?: number;

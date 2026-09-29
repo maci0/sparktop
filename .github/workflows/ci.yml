@@ -21,38 +21,49 @@ concurrency:
 jobs:
   # The TypeScript/TSX tree is gated by `bun run typecheck` in the test job.
   # The shell, Python and YAML around it are not compiled by anything, so they
-  # are linted here instead of being trusted. Ruff and yamllint are installed at
-  # the versions in scripts/lint-tools.env, which `bun run lint` checks against
-  # too, so a green local run means a green CI run.
+  # are linted here instead of being trusted. This job runs scripts/lint.sh
+  # rather than restating it, so the rule set a contributor runs with `bun run
+  # lint` and the rule set that can fail a pull request are the same commands
+  # against the same pinned versions.
   lint:
     name: Lint shell, Python, YAML
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # The floor from package.json engines, the same one the test job and
+          # the release job run: the linter must be invoked by a bun that is
+          # itself a supported version.
+          bun-version: "1.4.0"
+
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.9.7"
 
-      - name: Shellcheck
+      # shellcheck has no pinned version (apt, see scripts/lint-tools.env), so
+      # scripts/lint.sh only checks it for presence. Installing it is still this
+      # workflow's job, not the script's. The other two are installed at the
+      # versions lint.sh then insists on, so a version bump in lint-tools.env
+      # cannot leave CI running a different linter than the contributor does.
+      - name: Install lint tools
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y shellcheck
           shellcheck --version
-          shellcheck scripts/*.sh
-
-      - name: Ruff (lint and format check)
-        run: |
           . scripts/lint-tools.env
           uv tool install --from ruff==$RUFF_VERSION ruff
-          ruff check scripts/
-          ruff format --check scripts/
-
-      - name: Yamllint
-        run: |
-          . scripts/lint-tools.env
           uv tool install --from yamllint==$YAMLLINT_VERSION yamllint
-          yamllint .github/workflows/ docker-compose.yml
+
+      # The whole reason CI calls the script rather than repeating its three
+      # commands: scripts/lint.sh is the one definition of the rule set, the
+      # tool versions and the file globs, and it refuses to run against a tool
+      # version CI did not install. A step copied here instead would be free to
+      # drift, and a lint gate that checks a different set than the one a
+      # contributor runs locally reports a green tree nobody can reproduce.
+      - name: Lint
+        run: bun run lint
 
   test:
     name: Typecheck, test, build (bun ${{ matrix.bun }})

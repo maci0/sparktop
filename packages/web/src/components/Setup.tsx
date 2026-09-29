@@ -52,7 +52,7 @@ export function Setup({
 }: {
   /** "add" is reached from Settings once at least one node is connected. */
   mode?: "first-run" | "add";
-  onCancel?: () => void;
+  onCancel?: (() => void) | undefined;
   onAdded: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(blank);

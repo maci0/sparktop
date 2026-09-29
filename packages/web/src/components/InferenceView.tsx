@@ -429,7 +429,7 @@ function Latency({
   label: string;
   ms: number | null;
   hint: string;
-  extra?: string;
+  extra?: string | undefined;
   /** Value is the server's lifetime average, not a reading from this minute. */
   stale?: boolean;
 }) {

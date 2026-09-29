@@ -6,8 +6,9 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "jsx": "react-jsx",
-    "allowJs": true,
     "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -25,6 +26,11 @@
       "@sparktop/core/*": ["packages/core/src/*"]
     }
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx", "scripts/*.ts"],
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
+    "packages/*/*.ts",
+    "scripts/*.ts"
+  ],
   "exclude": ["node_modules", "**/dist"]
 }

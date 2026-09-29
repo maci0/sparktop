@@ -878,7 +878,9 @@ bun test packages/core && bun run typecheck
 `scripts/*.sh`, `ruff` (lint plus format check) on `scripts/*.py`, and
 `yamllint` on the workflows and compose file. Their configs are `ruff.toml` and
 `.yamllint` at the repository root, and their pinned versions are in
-`scripts/lint-tools.env`.
+`scripts/lint-tools.env`. The lint job in CI runs this script rather than
+restating its three commands, so there is one rule set and one set of versions,
+and a green local run reproduces the CI verdict.
 
 `bun run scan` is not part of `verify`: CI runs OSV-Scanner with
 `continue-on-error`, so a new advisory is reported rather than blocking a PR.

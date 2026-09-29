@@ -39,7 +39,7 @@ export interface TimeChartProps {
   /** Full-precision formatter, used in the tooltip. */
   format: (v: number) => string;
   /** Short formatter for axis ticks. Falls back to `format`. */
-  tickFormat?: (v: number) => string;
+  tickFormat?: ((v: number) => string) | undefined;
   /** Force the y axis to start at zero and span at least this much. */
   minRange?: number;
   fill?: boolean;
@@ -138,7 +138,7 @@ export function TimeChart({
         {},
         ...series.map((s, i) => ({
           label: s.label,
-          stroke: stroke[i],
+          stroke: stroke[i] ?? "#888",
           width: 2,
           ...(fill && series.length === 1 ? { fill: hexAlpha(stroke[i] ?? "#888", 0.14) } : {}),
           points: { show: false },

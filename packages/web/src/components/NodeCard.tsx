@@ -247,7 +247,7 @@ function MiniChart({
   values: (number | null)[];
   colorVar: string;
   format: (v: number) => string;
-  tickFormat?: (v: number) => string;
+  tickFormat?: ((v: number) => string) | undefined;
   minRange: number;
   themeKey: string;
 }) {
