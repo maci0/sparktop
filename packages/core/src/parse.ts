@@ -377,16 +377,23 @@ export function parseHwmon(body: string | undefined): ThermalSensor[] {
     if (!hw || !temp) continue;
     const chip = chipLabel.get(hw) ?? "unknown";
     const label = files.get(`/sys/class/hwmon/${hw}/${temp}_label`)?.trim() ?? "";
-    const crit = files.get(`/sys/class/hwmon/${hw}/${temp}_crit`);
     const tempC = num(val) / 1000;
     if (!Number.isFinite(tempC) || tempC <= 0 || tempC > 200) continue;
+    /*
+     * A driver that does not set the threshold writes 0 to `tempN_crit`, and
+     * that is the absence of a reading rather than a critical point of 0°C.
+     * Carrying it through makes every downstream `tempC / critC` an infinite
+     * ratio, which raises the hottest-sensor warning on a perfectly cool part.
+     * Leaving it absent hands the choice to the per-kind limit instead.
+     */
+    const critC = num(files.get(`/sys/class/hwmon/${hw}/${temp}_crit`)) / 1000;
     out.push({
       id: `${chip}:${temp}`,
       label: label ? `${chip} ${label}` : chip,
       source: hw,
       kind: SENSOR_KIND(chipNames.get(hw) ?? "", label),
       tempC: Math.round(tempC * 10) / 10,
-      ...(crit ? { critC: num(crit) / 1000 } : {}),
+      ...(critC > 0 ? { critC } : {}),
     });
   }
   return out;

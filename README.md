@@ -153,7 +153,7 @@ start, stop, restart, swap image — from the same place.
 
 NCCL moves data between Sparks over RoCE, which bypasses the kernel network
 stack — so `/proc/net/dev` and the tools built on it see almost none of it. On a
-live pair mid-job, `enp1s0f1np1` showed 5.6 MB there against 325 GB actually
+live pair mid-job, `enp1s0f1np1` showed 5.6 MiB there against 325 GiB actually
 moved. `sparktop` reads the NIC's RDMA vport counters via `ethtool -S`, falling
 back to the InfiniBand port counters in `/sys/class/infiniband` (counted in
 4-octet words, not bytes).
@@ -216,30 +216,30 @@ bun packages/tui/src/index.ts --server http://localhost:5757
 
 ```
 sparktop │ 2/2 nodes                                                                         11:41:48 PM
-fabric 6.92 Gbps/201.6G  ·  vram 202 GB/243 GB  ·  cpu 14%  ·  pwr 152 W  ·  temp 95°C  ·  ctr 2  ·  to…
+fabric 6.92 Gbps/201.6G  ·  vram 202 GiB/243 GiB  ·  cpu 14%  ·  pwr 152 W  ·  temp 95°C  ·  ctr 2  ·  to…
 
 ╭─ Unified memory ──────────────╮  ╭─ GPU ─────────────────────────╮  ╭─ Fabric ───────────────────────╮
-│ 202 GB / 243 GB               │  │ 96% mean · 2 GPUs             │  │ 6.92 Gbps / 201.6G             │
+│ 202 GiB / 243 GiB             │  │ 96% mean · 2 GPUs             │  │ 6.92 Gbps / 201.6G             │
 │ ██████████83%███████████░░░░░ │  │ ████████████96%█████████████░ │  │ █░░░░░░░░░░░░3%░░░░░░░░░░░░░░  │
 │ ████████████████████████░░░░░ │  │ ████████████████████████████░ │  │ █░░░░░░░░░░░░░░░░░░░░░░░░░░░░  │
-│ spark-01 █████████▏    101 GB │  │ spark-01 ██████████▌      96% │  │ enp1s0f1np1   ▌     13.8 Gbps  │
-│ spark-02 █████████▏    101 GB │  │ spark-02 ██████████▌      96% │  │ enP2p1s0f1np1          0 Gbps  │
+│ spark-01 █████████▏    101 GiB│  │ spark-01 ██████████▌      96% │  │ enp1s0f1np1   ▌     13.8 Gbps  │
+│ spark-02 █████████▏    101 GiB│  │ spark-02 ██████████▌      96% │  │ enP2p1s0f1np1          0 Gbps  │
 │                               │  │                               │  │ 2 links · 2 confirmed          │
 ╰───────────────────────────────╯  ╰───────────────────────────────╯  ╰────────────────────────────────╯
 
 ╭─ Nodes (2) ──────────────────────────────────────────────────────────────────────────────────────────╮
 │ ● spark-01 10.0.0.11 [ASUS Ascent GX10]  281ms                                                       │
 │   GPU  ███████████████████████   96% 96%                       ████████████████████                  │
-│   VRAM ███████████████████▉      83% 101 GB/122 GB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                  │
+│   VRAM ███████████████████▉      83% 101 GiB/122 GiB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                │
 │   CPU  ███▎                      14% 14%                       ▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂                  │
-│   MEM  ██████████████████████▌   94% 114 GB/122 GB             ████████████████████                  │
+│   MEM  ██████████████████████▌   94% 114 GiB/122 GiB             ████████████████████                │
 │   temp 95°C  pwr 75.0 W  net ↓6.82 Gbps ↑6.82 Gbps  up 1d 6h                                         │
 │                                                                                                      │
 │ ● spark-02 10.0.0.12 [ASUS Ascent GX10]  246ms                                                       │
 │   GPU  ███████████████████████   96% 96%                       ████████████████████                  │
-│   VRAM ███████████████████▉      83% 101 GB/122 GB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                  │
+│   VRAM ███████████████████▉      83% 101 GiB/122 GiB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                │
 │   CPU  ███▎                      14% 14%                       ▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂                  │
-│   MEM  ██████████████████████▏   93% 113 GB/122 GB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                  │
+│   MEM  ██████████████████████▏   93% 113 GiB/122 GiB             ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇                │
 │   temp 94°C  pwr 77.3 W  net ↓6.92 Gbps ↑6.92 Gbps  up 1d 6h                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -254,7 +254,7 @@ fabric 6.92 Gbps/201.6G  ·  vram 202 GB/243 GB  ·  cpu 14%  ·  pwr 152 W  · 
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭─ Distributed workloads ──────────────────────────────────────────────────────────────────────────────╮
-│ deepseek-ai/DeepSeek-V4-Flash-0731  ranks 2  vram 202 GB  traffic 13.8 Gbps                          │
+│ deepseek-ai/DeepSeek-V4-Flash-0731  ranks 2  vram 202 GiB  traffic 13.8 Gbps                         │
 │   spark-01#0  spark-02#1                                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯
 

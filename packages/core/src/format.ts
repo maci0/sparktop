@@ -1,8 +1,15 @@
 /** Formatting helpers shared by the TUI and the web UI. */
 
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
 
-/** Human byte size, base 1024. */
+/**
+ * Human byte size, base 1024.
+ *
+ * Binary prefixes, because that is the base the number is divided by: labeling
+ * 1024 as "1 KB" claims a decimal kilobyte that is 24 bytes short. It also
+ * agrees with the rest of the codebase, which reports memory in MiB and
+ * distinguishes docker's "GB" from its "GiB" on the way in.
+ */
 export function fmtBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0 B";
   let v = n;

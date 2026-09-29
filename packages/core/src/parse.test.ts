@@ -168,6 +168,15 @@ describe("thermal", () => {
   test("rejects implausible readings", () => {
     expect(parseHwmon(`/sys/class/hwmon/hwmon0/name:x\n/sys/class/hwmon/hwmon0/temp1_input:0`)).toHaveLength(0);
   });
+
+  test("treats a zero critical point as unset, not as 0C", () => {
+    // hwmon writes 0 to tempN_crit when the driver sets no threshold.
+    const s = parseHwmon(
+      `/sys/class/hwmon/hwmon0/name:acpitz\n/sys/class/hwmon/hwmon0/temp1_input:40000\n/sys/class/hwmon/hwmon0/temp1_crit:0`
+    );
+    expect(s[0]!.tempC).toBe(40);
+    expect(s[0]!.critC).toBeUndefined();
+  });
 });
 
 describe("fabric", () => {

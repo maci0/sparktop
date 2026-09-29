@@ -281,6 +281,14 @@ describe("warnings", () => {
     expect(w.some((x) => x.id.startsWith("temp-"))).toBe(false);
   });
 
+  test("falls back to the kind's limit when the reported critical point is zero", () => {
+    // A driver that sets no threshold writes 0. Scoring 40C against 0C is an
+    // infinite ratio, which would raise an error on a part that is barely warm.
+    const sensors = [{ id: "s", label: "acpitz", kind: "soc" as const, tempC: 40, critC: 0 }];
+    const w = buildClusterSnapshot([node("a", [], { thermal: { sensors, maxC: 40 } })]).warnings;
+    expect(w.some((x) => x.id.startsWith("temp-"))).toBe(false);
+  });
+
   test("applies hysteresis so a borderline sensor does not flap", () => {
     const st = newAnalysisState();
     // No critC, so the soc fallback limit of 100C applies.
@@ -396,8 +404,10 @@ describe("roll-ups", () => {
 describe("formatting", () => {
   test("bytes use binary units", () => {
     expect(fmtBytes(0)).toBe("0 B");
-    expect(fmtBytes(1024)).toBe("1.0 KB");
-    expect(fmtBytes(107616403456)).toBe("100 GB");
+    expect(fmtBytes(1024)).toBe("1.0 KiB");
+    expect(fmtBytes(107616403456)).toBe("100 GiB");
+    // A decimal kilobyte is 1000 bytes, so 1000 must not read as 1 KiB.
+    expect(fmtBytes(1000)).toBe("1000 B");
   });
 
   test("throughput is reported in bits, as network gear is specified", () => {
