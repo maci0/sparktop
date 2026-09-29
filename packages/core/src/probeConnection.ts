@@ -60,10 +60,14 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
   if (!input.privateKeyPath && !input.password) {
     return { ok: false, error: "Provide either a private key path or a password" };
   }
+  const port = input.port ?? 22;
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    return { ok: false, error: "Port must be a whole number from 1 to 65535" };
+  }
 
   const cfg: ConnectConfig = {
     host: input.host.trim(),
-    port: input.port ?? 22,
+    port,
     username: input.username.trim(),
     readyTimeout: timeoutMs,
   };

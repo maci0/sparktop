@@ -41,6 +41,15 @@ export interface EngineSpec {
   /** Multiplier to bring kvCache onto a 0-100 scale. */
   kvCacheScale: number;
   /**
+   * Seconds per unit the `latency` histograms are reported in.
+   *
+   * Prometheus histograms are unitless; the unit is in the metric name, and the
+   * engines do not agree on it. Most report `_seconds`, but Triton's LLM
+   * metrics carry a `_us` suffix and their sums are microseconds. Left
+   * unconverted, a five-second Triton request reads as 5e9 ms downstream.
+   */
+  latencyUnit: number;
+  /**
    * Prometheus histogram base names, without the `_sum`/`_count` suffix.
    *
    * Averages come from the *delta* of sum over the delta of count between two
@@ -96,6 +105,7 @@ export const ENGINE_SPECS: EngineSpec[] = [
     finished: ["vllm:request_success_total"],
     kvCache: ["vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"],
     kvCacheScale: 100,
+    latencyUnit: 1,
     latency: {
       ttft: ["vllm:time_to_first_token_seconds"],
       interToken: ["vllm:inter_token_latency_seconds", "vllm:time_per_output_token_seconds"],
@@ -123,6 +133,7 @@ export const ENGINE_SPECS: EngineSpec[] = [
     finished: ["sglang:num_requests_total"],
     kvCache: ["sglang:token_usage"],
     kvCacheScale: 100,
+    latencyUnit: 1,
     latency: {
       ttft: ["sglang:time_to_first_token_seconds"],
       interToken: ["sglang:inter_token_latency_seconds", "sglang:time_per_output_token_seconds"],
@@ -150,6 +161,7 @@ export const ENGINE_SPECS: EngineSpec[] = [
     finished: [],
     kvCache: ["llamacpp:kv_cache_usage_ratio"],
     kvCacheScale: 100,
+    latencyUnit: 1,
     latency: {
       ttft: [],
       interToken: [],
@@ -172,6 +184,7 @@ export const ENGINE_SPECS: EngineSpec[] = [
     finished: ["tgi_request_success"],
     kvCache: [],
     kvCacheScale: 100,
+    latencyUnit: 1,
     latency: {
       ttft: [],
       interToken: ["tgi_request_mean_time_per_token_duration"],
@@ -194,6 +207,7 @@ export const ENGINE_SPECS: EngineSpec[] = [
     finished: ["nv_inference_request_success"],
     kvCache: ["nv_trt_llm_kv_cache_block_metrics"],
     kvCacheScale: 100,
+    latencyUnit: 1e-6,
     latency: {
       ttft: [],
       interToken: [],
@@ -406,7 +420,10 @@ export function readMetrics(metricsText: string): EngineReading | null {
   };
   for (const key of ["ttft", "interToken", "e2e", "queue", "prefill", "decode"] as const) {
     const h = readHistogram(samples, spec.latency[key]);
-    if (h) reading.latency[key] = h;
+    // Normalised to seconds here, so every consumer downstream — the interval
+    // mean, the lifetime mean, the UI, the Prometheus export — sees one unit
+    // regardless of what the engine called its own.
+    if (h) reading.latency[key] = { sum: h.sum * spec.latencyUnit, count: h.count };
   }
   const set = <K extends keyof EngineReading>(k: K, v: EngineReading[K]) => {
     if (v !== undefined && Number.isFinite(v as number)) reading[k] = v;

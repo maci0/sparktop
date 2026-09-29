@@ -307,3 +307,43 @@ describe("nodeIdentity", () => {
     );
   });
 });
+
+describe("numeric fields at the trust boundary", () => {
+  /*
+   * The port is a JSON field on a request body and a number in a hand-edited
+   * registry; ssh2 takes either as-is, and setTimeout treats 0 and negatives as
+   * "immediately". Both have to be refused where they arrive, since neither
+   * fails anywhere near the input.
+   */
+  test("refuses a port outside 1-65535", () => {
+    for (const port of [0, -1, 65_536, 22.5, Number.NaN]) {
+      expect(() => buildNodeConfig({ ...input, port })).toThrow(/port/);
+    }
+  });
+
+  test("accepts the boundary ports", () => {
+    expect(buildNodeConfig({ ...input, port: 1 }).port).toBe(1);
+    expect(buildNodeConfig({ ...input, port: 65_535 }).port).toBe(65_535);
+    expect(buildNodeConfig(input).port).toBe(22);
+  });
+
+  test("refuses an interval that would make the poll a busy loop", () => {
+    // 0 and -1 both reach setTimeout as "as soon as possible".
+    for (const intervalMs of [0, -1000]) {
+      expect(() => loadConfig(writeConfig({ ...input, intervalMs }))).toThrow(/intervalMs/);
+    }
+  });
+
+  test("keeps a valid interval", async () => {
+    const loaded = await loadConfig(writeConfig({ ...input, intervalMs: 2500 }));
+    expect(loaded.nodes[0]!.intervalMs).toBe(2500);
+  });
+});
+
+/** Write a one-node registry to a temp path and hand the path back. */
+function writeConfig(node: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), "sparktop-config-"));
+  const path = join(dir, "nodes.json");
+  writeFileSync(path, JSON.stringify({ nodes: [node] }));
+  return path;
+}

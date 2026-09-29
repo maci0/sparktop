@@ -168,6 +168,24 @@ vllm:prompt_tokens_cached_total{model_name="m"} 6.9694976e+07`;
   test("leaves latency empty for an engine that exposes none", () => {
     expect(readMetrics("llamacpp:requests_processing 1")!.latency).toEqual({});
   });
+
+  test("converts a microsecond histogram to seconds", () => {
+    /*
+     * Triton's latency metrics carry a `_us` suffix and their sums are
+     * microseconds. Read unscaled, a request that took 2.5 seconds would
+     * average 2.5e6 and the UI would render 2.5e9 ms.
+     */
+    const body = `nv_inference_pending_request_count 1
+nv_inference_request_duration_us_count{model="m"} 4.0
+nv_inference_request_duration_us_sum{model="m"} 10000000.0
+nv_inference_queue_duration_us_count{model="m"} 4.0
+nv_inference_queue_duration_us_sum{model="m"} 500000.0`;
+    const r = readMetrics(body)!;
+    expect(r.latency.e2e).toEqual({ sum: 10, count: 4 });
+    expect(r.latency.queue).toEqual({ sum: 0.5, count: 4 });
+    // The mean the collector would show for time to complete, in seconds.
+    expect(histogramLifetimeMean(r.latency.e2e)).toBeCloseTo(2.5, 6);
+  });
 });
 
 describe("counter interval ratios", () => {

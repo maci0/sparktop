@@ -290,12 +290,22 @@ function clusterSummary(snap: ClusterSnapshot, W: number): string[] {
     ...gauge(fabPct, inner, gaugeH, TONE.series3),
     ...(snap.fabric.links.length
       ? snap.fabric.links.slice(0, online.length + 2).map((l) => {
-          const total = l.aToBGbps + l.bToAGbps;
-          const p = l.rateGbps > 0 ? (total / l.rateGbps) * 100 : 0;
+          /*
+           * The busier direction, against the one-way rate.
+           *
+           * `rateGbps` is the usable one-way capacity — cluster.ts settles the
+           * same point at length, having found that summing both directions
+           * against the advertised rate overstated a Spark pair by 4x. Adding
+           * both directions here would put a fully-duplex link at 200% of a
+           * ceiling it is not exceeding, and print a throughput above the line's
+           * own rated speed.
+           */
+          const busiest = Math.max(l.aToBGbps, l.bToAGbps);
+          const p = l.rateGbps > 0 ? (busiest / l.rateGbps) * 100 : 0;
           // Interface names run longer than hostnames, so this column is sized
           // for them rather than borrowing the node-name width.
           const devW = Math.min(14, Math.max(...snap.fabric.links.map((x) => x.a.netdev.length)));
-          return `${dim(padEnd(truncate(l.a.netdev, devW), devW))} ${bar(p, Math.max(4, inner - devW - 12), C.series3)}${padStart(fmtGbps(total), 11)}`;
+          return `${dim(padEnd(truncate(l.a.netdev, devW), devW))} ${bar(p, Math.max(4, inner - devW - 12), C.series3)}${padStart(fmtGbps(busiest), 11)}`;
         })
       : [dim("no links resolved")]),
     dim(`${snap.fabric.links.length} link${snap.fabric.links.length === 1 ? "" : "s"} · ${confirmed} confirmed`),

@@ -180,15 +180,47 @@ function normalizeNode(n: Partial<NodeConfig>): NodeConfig {
     id: n.id ?? randomUUID(),
     ...(n.label !== undefined ? { label: n.label } : {}),
     host: n.host ?? "",
-    port: n.port ?? 22,
+    port: checkPort(n.port ?? 22, n.host),
     username: n.username ?? "root",
     ...(n.privateKeyPath !== undefined ? { privateKeyPath: n.privateKeyPath } : {}),
     ...(n.passphraseEnc !== undefined ? { passphraseEnc: n.passphraseEnc } : {}),
     ...(n.passwordEnc !== undefined ? { passwordEnc: n.passwordEnc } : {}),
-    ...(n.intervalMs !== undefined ? { intervalMs: n.intervalMs } : {}),
+    ...(n.intervalMs !== undefined ? { intervalMs: checkInterval(n.intervalMs, n.host) } : {}),
     enabled: n.enabled ?? true,
     addedAt: n.addedAt ?? Date.now(),
   };
+}
+
+/**
+ * A TCP port, checked rather than passed through.
+ *
+ * The number arrives from a JSON body or a hand-edited registry, and ssh2 takes
+ * it as-is: 0 asks the OS for an arbitrary port, a negative or over-range one is
+ * nonsense, and a non-numeric string slips past `??` as NaN. All three reach
+ * the socket layer and fail there, far from the input that caused them.
+ */
+function checkPort(port: number, host: string | undefined): number {
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
+    throw new Error(`port must be a whole number from 1 to ${MAX_PORT}${host ? ` for ${host}` : ""}`);
+  }
+  return port;
+}
+
+/**
+ * A per-node poll interval, in milliseconds.
+ *
+ * The collector schedules the next poll with this value, and setTimeout treats
+ * 0 and anything negative as "as soon as possible". An unvalidated zero would
+ * turn the collector into an unthrottled SSH loop against the node, so the
+ * range is checked at load rather than trusted.
+ */
+function checkInterval(ms: number, host: string | undefined): number {
+  if (!Number.isFinite(ms) || ms < 1 || ms > MAX_INTERVAL_MS) {
+    throw new Error(
+      `intervalMs must be between 1 and ${MAX_INTERVAL_MS}${host ? ` for ${host}` : ""}`
+    );
+  }
+  return ms;
 }
 
 export interface NodeInput {
@@ -250,7 +282,7 @@ export function buildNodeConfig(input: NodeInput, id: string = randomUUID()): No
     id,
     ...(input.label ? { label: input.label } : {}),
     host: input.host.trim(),
-    port: input.port ?? 22,
+    port: checkPort(input.port ?? 22, input.host),
     username: input.username.trim(),
     ...(input.privateKeyPath ? { privateKeyPath: input.privateKeyPath } : {}),
     ...(input.password ? { passwordEnc: encryptSecret(input.password) } : {}),
