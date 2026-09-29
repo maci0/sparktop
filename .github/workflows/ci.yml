@@ -14,8 +14,9 @@ permissions:
 jobs:
   # The TypeScript/TSX tree is gated by `bun run typecheck` in the test job.
   # The shell, Python and YAML around it are not compiled by anything, so they
-  # are linted here instead of being trusted. Pinned to the versions used to
-  # verify these configs locally, so a green local run means a green CI run.
+  # are linted here instead of being trusted. Ruff and yamllint are installed at
+  # the versions in scripts/lint-tools.env, which `bun run lint` checks against
+  # too, so a green local run means a green CI run.
   lint:
     name: Lint shell, Python, YAML
     runs-on: ubuntu-latest
@@ -35,13 +36,15 @@ jobs:
 
       - name: Ruff (lint and format check)
         run: |
-          uv tool install --from ruff==0.16.4 ruff
+          . scripts/lint-tools.env
+          uv tool install --from ruff==$RUFF_VERSION ruff
           ruff check scripts/
           ruff format --check scripts/
 
       - name: Yamllint
         run: |
-          uv tool install --from yamllint==1.38.0 yamllint
+          . scripts/lint-tools.env
+          uv tool install --from yamllint==$YAMLLINT_VERSION yamllint
           yamllint .github/workflows/ docker-compose.yml
 
   test:

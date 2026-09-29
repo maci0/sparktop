@@ -774,7 +774,22 @@ bun run lint       # shellcheck, ruff, yamllint (needs those three on PATH)
 bun run scan       # OSV dependency scan
 bun run backup     # verified copy of the history database and node registry
 bun run sbom       # CycloneDX SBOM from the lockfile, to dist/sbom.cdx.json
+bun run verify     # everything CI gates on, in one command
 ```
+
+`bun test` runs the whole suite in about 25 seconds. For one package or one
+file, pass the path — Bun filters on it — and add `--watch` to re-run as you
+edit:
+
+```bash
+bun test packages/core                     # one package
+bun test packages/core/src/parse.test.ts   # one file
+bun test --watch packages/server           # re-runs on change
+```
+
+`bun run lint` reports a missing or mismatched tool by name and the command
+that installs the version this repository is verified against. Those versions
+live in `scripts/lint-tools.env`, which CI reads too.
 
 Bun is pinned: `packageManager` in `package.json` names the version the lockfile
 was resolved with, and the Dockerfile builds on that same version rather than a
@@ -804,14 +819,27 @@ can read what shipped rather than take the publisher's word for it.
 Issues and pull requests are welcome. Before opening a PR:
 
 ```bash
-bun run typecheck && bun test && bun run lint && bun run scan
+bun run verify
 ```
 
-The same four runs are what CI gates on, so a green local run is a green PR.
+That is exactly what CI gates on — lint, typecheck, tests, both builds and the
+reproducible-build check — so a green local run is a green PR. It takes a few
+minutes, because the last leg builds the web bundle twice; while iterating,
+run the pieces you need:
+
+```bash
+bun test packages/core && bun run typecheck
+```
+
 `bun run lint` covers what the TypeScript compiler never sees: `shellcheck` on
 `scripts/*.sh`, `ruff` (lint plus format check) on `scripts/*.py`, and
 `yamllint` on the workflows and compose file. Their configs are `ruff.toml` and
-`.yamllint` at the repository root.
+`.yamllint` at the repository root, and their pinned versions are in
+`scripts/lint-tools.env`.
+
+`bun run scan` is not part of `verify`: CI runs OSV-Scanner with
+`continue-on-error`, so a new advisory is reported rather than blocking a PR.
+Run it yourself when you add or bump a dependency.
 
 If you are adding a metric, put the parsing in `packages/core/src/parse.ts` with
 a test built from real probe output — the existing tests use values captured

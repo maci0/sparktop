@@ -321,11 +321,7 @@ describe("recording twice", () => {
     rmSync(path, { force: true });
     rmSync(`${path}-wal`, { force: true });
     rmSync(`${path}-shm`, { force: true });
-    // Real file I/O: creating, migrating and reopening a database costs
-    // whatever the disk's fsync latency is, which on a slow or nearly full
-    // filesystem runs past the 5s default. The assertions, not the storage,
-    // are the point.
-  }, 30_000);
+  });
 });
 
 describe("schema migration", () => {
