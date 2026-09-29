@@ -21,7 +21,6 @@ export function useTheme(): {
   choice: ThemeChoice;
   resolved: "light" | "dark";
   setChoice: (c: ThemeChoice) => void;
-  cycle: () => void;
 } {
   const [choice, setChoiceState] = useState<ThemeChoice>(read);
   const [systemDark, setSystemDark] = useState(
@@ -48,9 +47,6 @@ export function useTheme(): {
   }, []);
 
   const resolved: "light" | "dark" = choice === "system" ? (systemDark ? "dark" : "light") : choice;
-  const cycle = useCallback(() => {
-    setChoice(resolved === "dark" ? "light" : "dark");
-  }, [resolved, setChoice]);
 
-  return { choice, resolved, setChoice, cycle };
+  return { choice, resolved, setChoice };
 }

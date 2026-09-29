@@ -14,6 +14,37 @@ import { TimeChart, type ChartSeries } from "./TimeChart";
 import { variantPhoto } from "./VariantIcon";
 import type { HistoryPayload } from "@sparktop/core";
 
+/*
+ * The canvas is sized to the layout rather than fixed.
+ *
+ * An SVG scales to its container, so every unused unit in the viewBox shrinks
+ * the text along with it. A pair sitting side by side needs only enough gap
+ * for the link labels; spending 640 units on it made 11px type render at
+ * eight and the card read as a thumbnail.
+ */
+const NW = 176;
+const NH = 150;
+
+/**
+ * Chassis fill and drop shadow for a topology card.
+ *
+ * A top-lit card rather than a flat rectangle: the diagram is the centrepiece
+ * of this view and reads as a surface, not a wireframe.
+ */
+function CardDefs() {
+  return (
+    <defs>
+      <linearGradient id="topo-card" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="var(--surface-2)" />
+        <stop offset="100%" stopColor="var(--surface-1)" />
+      </linearGradient>
+      <filter id="topo-shadow" x="-30%" y="-30%" width="160%" height="180%">
+        <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.28" />
+      </filter>
+    </defs>
+  );
+}
+
 interface Props {
   snap: ClusterSnapshot;
   history: HistoryPayload | null;
@@ -103,12 +134,6 @@ function linkLabels(links: FabricLink[]): Map<string, string> {
 }
 
 /**
- * Node/link diagram.
- *
- * Two nodes sit side by side (the direct-attach Spark case); more are placed on
- * a circle so every link stays visible.
- */
-/**
  * Whether the viewer has asked for reduced motion.
  *
  * CSS handles the declarative animations, but the flow along a cable is SMIL —
@@ -130,19 +155,15 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+/**
+ * Node/link diagram.
+ *
+ * Two nodes sit side by side (the direct-attach Spark case); more are placed on
+ * a circle so every link stays visible.
+ */
 function Topology({ snap }: { snap: ClusterSnapshot }) {
   const nodes = snap.nodes;
   const reducedMotion = usePrefersReducedMotion();
-  /*
-   * The canvas is sized to the layout rather than fixed.
-   *
-   * An SVG scales to its container, so every unused unit in the viewBox shrinks
-   * the text along with it. A pair sitting side by side needs only enough gap
-   * for the link labels; spending 640 units on it made 11px type render at
-   * eight and the card read as a thumbnail.
-   */
-  const NW = 176;
-  const NH = 150;
   const many = nodes.length > 2;
   const W = many ? 700 : 520;
   const H = many ? 480 : 260;
@@ -201,17 +222,7 @@ function Topology({ snap }: { snap: ClusterSnapshot }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: H }} role="img"
       aria-label="Cluster interconnect topology">
-      <defs>
-        {/* A top-lit card rather than a flat rectangle: the diagram is the
-            centrepiece of this view and reads as a surface, not a wireframe. */}
-        <linearGradient id="topo-card" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--surface-2)" />
-          <stop offset="100%" stopColor="var(--surface-1)" />
-        </linearGradient>
-        <filter id="topo-shadow" x="-30%" y="-30%" width="160%" height="180%">
-          <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.28" />
-        </filter>
-      </defs>
+      <CardDefs />
       {snap.fabric.links.map((l, i) => {
         const a = pos.get(l.a.nodeId);
         const b = pos.get(l.b.nodeId);
@@ -336,20 +347,10 @@ function Topology({ snap }: { snap: ClusterSnapshot }) {
 
 /** The single-node case: one card, centred, no cables. */
 function TopologySolo({ node }: { node: ClusterSnapshot["nodes"][number] }) {
-  const NW = 176;
-  const NH = 150;
   return (
     <svg viewBox={`0 0 ${NW + 24} ${NH + 24}`} width={NW + 24} height={NH + 24} role="img"
       aria-label={`${node.label} topology`}>
-      <defs>
-        <linearGradient id="topo-card" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--surface-2)" />
-          <stop offset="100%" stopColor="var(--surface-1)" />
-        </linearGradient>
-        <filter id="topo-shadow" x="-30%" y="-30%" width="160%" height="180%">
-          <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.28" />
-        </filter>
-      </defs>
+      <CardDefs />
       <TopologyNode node={node} pos={{ x: (NW + 24) / 2, y: (NH + 24) / 2 }} width={NW} height={NH} />
     </svg>
   );

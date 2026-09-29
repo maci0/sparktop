@@ -19,7 +19,7 @@ import {
   pctOf,
   shortImage,
 } from "@sparktop/core";
-import { Badge, Card, CoreStrip, LegendItem, Meter, Sparkline, Stat, StatusDot, tempTone, utilTone } from "./primitives";
+import { Badge, Card, CoreStrip, Meter, Stat, StatusDot, tempTone, utilTone } from "./primitives";
 import { TimeChart } from "./TimeChart";
 import { VariantIcon } from "./VariantIcon";
 
@@ -617,8 +617,6 @@ function Row({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
-
-export { Sparkline, LegendItem };
 
 /** DOM id prefix for a node card's tab widgets; node ids are already unique. */
 function nodeDomId(node: NodeSnapshot): string {

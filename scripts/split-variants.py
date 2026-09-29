@@ -158,9 +158,6 @@ def match_variant(stem: str) -> str | None:
     tokens = [t for t in re.split(r"[^a-z0-9]+", stem.lower()) if t]
     if not tokens:
         return None
-    # An exact filename wins outright.
-    if len(tokens) == 1 and tokens[0] in ALL_IDS:
-        return tokens[0]
     for variant in ALL_IDS:
         if variant in tokens:
             return variant

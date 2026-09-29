@@ -14,6 +14,7 @@
 
 import { EventEmitter } from "node:events";
 import { NodeCollector, IDLE_BPS_THRESHOLD } from "./node.ts";
+import { fmtBytes } from "./format.ts";
 import type {
   AppConfig,
   ClusterSnapshot,
@@ -412,8 +413,8 @@ export function inferJobs(nodes: NodeSnapshot[], links: FabricLink[]): Distribut
   const jobs: DistributedJob[] = [];
   for (const job of groups.values()) {
     // A job on a single node is not distributed and is shown with its node.
-    if (new Set(job.members.map((m) => m.nodeId)).size < 2) continue;
     const nodeIds = new Set(job.members.map((m) => m.nodeId));
+    if (nodeIds.size < 2) continue;
     const related = links.filter((l) => nodeIds.has(l.a.nodeId) && nodeIds.has(l.b.nodeId));
     job.linkIds = related.map((l) => l.id);
     job.trafficGbps = round2(related.reduce((a, l) => a + l.aToBGbps + l.bToAGbps, 0));
@@ -653,15 +654,4 @@ function rollUp(nodes: NodeSnapshot[]): ClusterSnapshot["totals"] {
     requestsRunning,
     requestsWaiting,
   };
-}
-
-function fmtBytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${units[i]}`;
 }

@@ -290,7 +290,7 @@ export async function planImageSwap(
       `${name} is managed by docker compose (project "${compose.project}", service "${compose.service}").`
     );
     const overridePath = `/tmp/sparktop-override-${compose.project}-${compose.service}.yml`;
-    const files = compose.configFiles.length ? compose.configFiles : [];
+    const files = compose.configFiles;
     if (!files.length) {
       warnings.push(
         "Compose could not tell sparktop which files define this project, so the base configuration " +

@@ -263,20 +263,16 @@ function TokenHistoryCard({
     };
   }, [days]);
 
-  /*
-   * Stored samples are per endpoint; the chart is per cluster, so rows sharing
-   * a timestamp are summed. A null input reading is left out of the sum rather
-   * than counted as zero — rows written before those columns existed have no
-   * input figure, and treating them as zero would draw a floor across history
-   * that never happened.
-   */
   const stored = useMemo(() => {
     if (!samples || samples.length === 0) return null;
     /*
-     * Rows are per endpoint; the chart is per cluster. Each endpoint is
-     * differenced on its own before the buckets are added, because differencing
-     * a summed counter would turn one engine restarting into a hole in the
-     * fleet's line.
+     * Rows are per endpoint; the chart is per cluster, so rows sharing a
+     * timestamp are summed. Each endpoint is differenced on its own before the
+     * buckets are added, because differencing a summed counter would turn one
+     * engine restarting into a hole in the fleet's line. A null input reading
+     * is left out of the sum rather than counted as zero: rows written before
+     * those columns existed have no input figure, and treating them as zero
+     * would draw a floor across history that never happened.
      */
     const byEndpoint = new Map<string, SamplePoint[]>();
     for (const s of samples) {

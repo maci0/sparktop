@@ -69,7 +69,6 @@ import {
   parseRateGbps,
   parseDiscoveredEndpoints,
   parseInferenceScrapes,
-  parseCpuTimes as _pct,
   splitSections,
   type CpuTimes,
 } from "./parse.ts";

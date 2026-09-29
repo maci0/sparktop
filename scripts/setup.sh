@@ -206,7 +206,7 @@ mkdir -p "$(dirname "$CONFIG")"
       "$host" "$host" "$port" "$user" "$KEY_NATIVE"
     i=$((i + 1))
   done
-  printf '\n  ],\n  "fastIntervalMs": 1000,\n  "slowIntervalMs": 10000,\n  "historySize": 300\n}\n'
+  printf '\n  ],\n  "historySize": 300\n}\n'
 } > "$CONFIG"
 chmod 600 "$CONFIG"
 ok "Wrote $CONFIG"

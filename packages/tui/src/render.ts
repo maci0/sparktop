@@ -37,6 +37,7 @@ import {
   toneFor,
   toneRgbFor,
   truncate,
+  visibleLength,
 } from "./ansi.ts";
 
 export type View = "overview" | "fabric" | "processes" | "containers";
@@ -147,7 +148,7 @@ function header(snap: ClusterSnapshot, st: RenderState, W: number): string[] {
 
   const left = `${title} ${dim("│")} ${nodesTxt}`;
   const right = st.paused ? C.warning("PAUSED") : dim(new Date(snap.ts).toLocaleTimeString());
-  const line1 = padEnd(left, Math.max(0, W - visible(right))) + right;
+  const line1 = padEnd(left, Math.max(0, W - visibleLength(right))) + right;
 
   const cells = [
     `${dim("fabric")} ${bold(fmtGbps(snap.fabric.totalTrafficGbps))}${dim(`/${snap.fabric.totalCapacityGbps}G`)}`,
@@ -162,8 +163,6 @@ function header(snap: ClusterSnapshot, st: RenderState, W: number): string[] {
   ];
   return [line1, truncate(cells.join(dim("  ·  ")), W)];
 }
-
-const visible = (s: string): number => s.replace(/\x1b\[[0-9;]*m/g, "").length;
 
 /**
  * Colour for an SM clock, judged against the part's own ceiling.
@@ -249,8 +248,8 @@ function clusterSummary(snap: ClusterSnapshot, W: number): string[] {
   const online = snap.nodes.filter((n) => n.status === "online");
   if (online.length < 2) return [];
 
-  const cols = W >= 150 ? 3 : W >= 100 ? 3 : 0;
-  if (!cols) return [];
+  if (W < 100) return [];
+  const cols = 3;
   const each = Math.floor((W - 2 * (cols - 1)) / cols);
   const inner = each - 4;
   if (inner < 18) return [];
@@ -494,7 +493,8 @@ function nodeBlock(n: NodeSnapshot, st: RenderState, W: number, d: Detail): stri
    * information in a quarter of the columns.
    */
   const gaugeW = Math.floor((W - 6) / 2);
-  if (d.gauges && W >= 96) {
+  const wide = d.gauges && W >= 96;
+  if (wide) {
     const gh = 3;
     const gpuPct = g?.utilPct ?? 0;
     const left = [
@@ -517,22 +517,15 @@ function nodeBlock(n: NodeSnapshot, st: RenderState, W: number, d: Detail): stri
     ];
     out.push(...columns([{ lines: left, width: gaugeW }, { lines: right, width: gaugeW }], 2).map((l) => `  ${l}`));
     out.push("");
-    // CPU and system memory stay as rows: they are context, not headline.
-    for (const [label, pct, text, key] of rows.slice(2)) {
-      const spark = sw > 0 ? dim(sparkline(st.history.get(`${n.id}:${key}`) ?? [], sw, 100)) : "";
-      out.push(
-        `  ${dim(padEnd(label, 5))}${bar(pct, bw, toneFor(pct))} ${padStart(`${pct.toFixed(0)}%`, 4)} ` +
-          `${padEnd(dim(text), 26)}${spark}`
-      );
-    }
-  } else {
-    for (const [label, pct, text, key] of rows) {
-      const spark = sw > 0 ? dim(sparkline(st.history.get(`${n.id}:${key}`) ?? [], sw, 100)) : "";
-      out.push(
-        `  ${dim(padEnd(label, 5))}${bar(pct, bw, toneFor(pct))} ${padStart(`${pct.toFixed(0)}%`, 4)} ` +
-          `${padEnd(dim(text), 26)}${spark}`
-      );
-    }
+  }
+  // CPU and system memory stay as rows: they are context, not headline. The
+  // gauge layout has already spent the first two rows on GPU and VRAM.
+  for (const [label, pct, text, key] of wide ? rows.slice(2) : rows) {
+    const spark = sw > 0 ? dim(sparkline(st.history.get(`${n.id}:${key}`) ?? [], sw, 100)) : "";
+    out.push(
+      `  ${dim(padEnd(label, 5))}${bar(pct, bw, toneFor(pct))} ${padStart(`${pct.toFixed(0)}%`, 4)} ` +
+        `${padEnd(dim(text), 26)}${spark}`
+    );
   }
 
   /*

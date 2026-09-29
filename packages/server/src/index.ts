@@ -276,6 +276,17 @@ function broadcast(msg: ServerMessage): void {
   }
 }
 
+/** The config the client needs: node list without secrets, plus intervals. */
+function publicConfig() {
+  return {
+    nodes: monitor.config.nodes.map(toPublicNode),
+    fastIntervalMs: monitor.config.fastIntervalMs,
+    slowIntervalMs: monitor.config.slowIntervalMs,
+  };
+}
+
+const configMessage = (): ServerMessage => ({ type: "config", data: publicConfig() });
+
 // ---------------------------------------------------------------------------
 // HTTP helpers
 // ---------------------------------------------------------------------------
@@ -868,14 +879,7 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
 
 function broadcastConfig(): void {
   history.prune(new Set(monitor.config.nodes.map((n) => n.id)));
-  broadcast({
-    type: "config",
-    data: {
-      nodes: monitor.config.nodes.map(toPublicNode),
-      fastIntervalMs: monitor.config.fastIntervalMs,
-      slowIntervalMs: monitor.config.slowIntervalMs,
-    },
-  });
+  broadcast(configMessage());
 }
 
 /** How long an update check is reused before the API is asked again. */

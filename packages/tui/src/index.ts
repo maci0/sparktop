@@ -104,7 +104,7 @@ function recordHistory(snap: ClusterSnapshot): void {
    * because the charts answer a different question — what the fleet is doing
    * over the last few minutes, rather than what one machine is doing now.
    */
-  push("cluster:gpu", snap.totals.cpuUsagePct >= 0 ? avgGpu(snap) : 0);
+  push("cluster:gpu", avgGpu(snap));
   push("cluster:fabric", snap.fabric.totalTrafficGbps);
   push("cluster:tokens", snap.totals.tokensPerSec);
   push("cluster:power", snap.totals.powerDrawW);

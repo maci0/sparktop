@@ -285,7 +285,7 @@ capturing to a file, or `NO_COLOR=1` to drop them.
 │  sparktop    │─────────▶│  DGX Spark   │  sysfs · nvidia-smi
 │  collector   │◀─────────│  (no agent)  │  ethtool · docker
 └──────┬───────┘          └──────────────┘
-       │  ClusterSnapshot (~1/s)
+       │  ClusterSnapshot (~5s)
        ├──────────────▶ WebSocket ──▶ web dashboard
        └──────────────▶ direct    ──▶ TUI
 ```

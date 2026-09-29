@@ -753,7 +753,7 @@ export function parseInferenceScrapes(
       cur = { port: num(f[1]), kind: (f[2] ?? "").trim(), body: "" };
       continue;
     }
-    if (line.trim() === END.trim() || line.includes(END)) {
+    if (line.includes(END)) {
       flush();
       cur = null;
       continue;
