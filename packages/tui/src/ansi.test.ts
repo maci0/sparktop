@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { C, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel, truncate, visibleLength } from "./ansi.ts";
+import { C, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel, scrubControl, truncate, visibleLength } from "./ansi.ts";
 
 /**
  * Evaluate an expression against ansi.ts in a process whose colour switch is
@@ -359,5 +359,25 @@ describe("columns", () => {
 
   test("ignores empty blocks rather than leaving a gap", () => {
     expect(columns([{ lines: [], width: 10 }, { lines: ["x"], width: 4 }])).toEqual(["x"]);
+  });
+});
+
+describe("scrubControl", () => {
+  // Erase-display and set-window-title, as a remote model id might carry them.
+  const CSI_2J = "\x1b[2J";
+  const OSC_TITLE = "\x1b]0;retitled\x07";
+
+  test("keeps this app's colour and drops a name that carries an escape", () => {
+    const hostile = `● ${CSI_2J}spark-01 gpt-x${OSC_TITLE}`;
+    expect(scrubControl(hostile)).toBe("● spark-01 gpt-x");
+    expect(scrubControl(`\x1b[31mred\x1b[0m ok`)).toBe(`\x1b[31mred\x1b[0m ok`);
+  });
+
+  test("drops the control characters that would break a frame line", () => {
+    expect(scrubControl("a\nb\rc\td\x7fe")).toBe("abcde");
+  });
+
+  test("leaves ordinary text and wide characters alone", () => {
+    expect(scrubControl("deepseek-v4-flash-0731 · 母さん")).toBe("deepseek-v4-flash-0731 · 母さん");
   });
 });

@@ -7,6 +7,7 @@
  * take down a poll cycle.
  */
 
+import { sanitizeModelId } from "./inference.ts";
 import { RS, US, type DiscoveredEndpoint } from "./probe.ts";
 import type {
   DiskMetrics,
@@ -720,7 +721,8 @@ export function parseDiscoveredEndpoints(body: string | undefined): DiscoveredEn
      * that form and has no slash to strip.
      */
     const raw = f[3]?.trim();
-    const model = raw ? raw.split("/").pop()?.replace(/\.gguf$/i, "") : undefined;
+    const base = raw ? raw.split("/").pop()?.replace(/\.gguf$/i, "") : undefined;
+    const model = base ? sanitizeModelId(base) : "";
     out.push(model ? { port, kind, model } : { port, kind });
   }
   return out.sort((a, b) => a.port - b.port);

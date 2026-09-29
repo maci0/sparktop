@@ -11,10 +11,12 @@ import {
   detectEngine,
   histogramIntervalMean,
   histogramLifetimeMean,
+  modelsFromSamples,
   parsePrometheus,
   readMetrics,
   readOllama,
   readOpenAiModels,
+  sanitizeModelId,
 } from "./inference.ts";
 import { parseDiscoveredEndpoints, parseInferenceScrapes } from "./parse.ts";
 import { US } from "./probe.ts";
@@ -90,6 +92,20 @@ describe("normalisation", () => {
   test("reads an OpenAI-compatible model list", () => {
     expect(readOpenAiModels('{"object":"list","data":[{"id":"gpt-x"}]}')).toEqual(["gpt-x"]);
     expect(readOpenAiModels("not json")).toEqual([]);
+  });
+
+  test("a model id cannot carry control characters out of the engine", () => {
+    const injected = JSON.stringify({ data: [{ id: "gpt-x\x1b[2J\x07\nsecond" }] });
+    expect(readOpenAiModels(injected)).toEqual(["gpt-xsecond"]);
+    expect(readOllama(JSON.stringify({ models: [{ name: "a\rb" }] }))!.models).toEqual(["ab"]);
+    const samples = parsePrometheus('vllm:x{model_name="m\x1b[H"} 1');
+    expect(modelsFromSamples(samples)).toEqual(["m"]);
+  });
+
+  test("a model list is capped", () => {
+    const many = JSON.stringify({ data: Array.from({ length: 100 }, (_, i) => ({ id: `m${i}` })) });
+    expect(readOpenAiModels(many).length).toBe(32);
+    expect(sanitizeModelId("x".repeat(500))).toHaveLength(128);
   });
 });
 

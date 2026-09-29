@@ -135,14 +135,16 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
       stream.stderr.on("data", (d: Buffer) => (stderr += errDecoder.push(d)));
       stream.on("exit", (code: number) => (exitCode = code));
       /*
-       * Named like every other failure here. A bare "socket hang up" reaching
-       * the dashboard names neither the command nor the node, so the operator
-       * is left guessing which of stop, pull or up failed. Settled like every
-       * other exit, so a later timeout cannot reject an already rejected
-       * promise.
+       * A dropped connection mid-command is routine, and the error alone does
+       * not say which command died. Named like every other failure here: a bare
+       * "socket hang up" reaching the dashboard names neither the command nor
+       * the node, so the operator is left guessing which of stop, pull or up
+       * failed. The original error travels as the cause, and it goes through
+       * settle like every other exit so a late close cannot resolve after the
+       * rejection.
        */
       stream.on("error", (e: Error) => {
-        settle(() => reject(new Error(`Command failed: ${command} (${e.message})`)));
+        settle(() => reject(new Error(`${command} failed: ${e.message}`, { cause: e })));
       });
       stream.on("close", () => {
         settle(() => {

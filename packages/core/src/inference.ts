@@ -299,6 +299,71 @@ export function detectEngine(metricsText: string): EngineSpec | null {
   return ENGINE_SPECS.find((s) => s.signature.test(metricsText)) ?? null;
 }
 
+/**
+ * A served model id is whatever the engine says it is.
+ *
+ * It arrives from a Prometheus label, an Ollama `/api/ps` entry or an
+ * OpenAI-compatible `/v1/models` list, which is to say from a process this
+ * program does not control, on a machine that may not be the one the operator
+ * thinks it is. It then becomes a run key in the history database, a
+ * Prometheus label, a web tooltip and a line of a terminal frame, so the
+ * characters it carries have to be constrained here rather than at each of
+ * those four consumers: a newline breaks the frame's line structure, an escape
+ * sequence moves the cursor, and an unbounded id is an unbounded row.
+ */
+const MAX_MODEL_ID_LENGTH = 128;
+const MAX_MODELS_PER_ENDPOINT = 32;
+
+/**
+ * Reduce an engine-reported model id to text that can be displayed and stored.
+ *
+ * Control characters (C0, DEL and C1) are dropped rather than escaped: a model
+ * name is an identifier, and the only honest rendering of an embedded newline
+ * is the name without it. An escape sequence is dropped whole, since its
+ * parameters are not part of the name either. Whitespace runs collapse to a
+ * single space so the display and the database key agree on where one name
+ * ends.
+ */
+export function sanitizeModelId(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; ) {
+    const ch = raw[i]!;
+    if (ch === "\x1b") {
+      // A CSI runs to its final byte; any other escape consumes one more.
+      let end = i + 1;
+      if (raw[end] === "[") {
+        end += 1;
+        while (end < raw.length && !/[@-~]/.test(raw[end]!)) end++;
+      }
+      i = Math.min(raw.length, end + 1);
+      continue;
+    }
+    const cp = ch.codePointAt(0)!;
+    if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp <= 0x9f)) {
+      i += String.fromCodePoint(cp).length;
+      continue;
+    }
+    out += cp === 0x20 ? (out.endsWith(" ") ? "" : " ") : ch;
+    i += ch.length;
+  }
+  out = out.trim();
+  return out.length > MAX_MODEL_ID_LENGTH ? out.slice(0, MAX_MODEL_ID_LENGTH) : out;
+}
+
+/** Sanitised, de-duplicated, length-capped list of model ids. */
+function cleanModels(ids: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    const clean = sanitizeModelId(id);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= MAX_MODELS_PER_ENDPOINT) break;
+  }
+  return out;
+}
+
 /** Model names advertised in metric labels, which most engines attach. */
 export function modelsFromSamples(samples: Map<string, PromSample[]>): string[] {
   const found = new Set<string>();
@@ -308,7 +373,7 @@ export function modelsFromSamples(samples: Map<string, PromSample[]>): string[] 
       if (m) found.add(m);
     }
   }
-  return [...found];
+  return cleanModels(found);
 }
 
 /** Cumulative `_sum` and `_count` of one histogram. */
@@ -457,7 +522,7 @@ export function readOllama(psJson: string): EngineReading | null {
     return {
       engine: "ollama",
       engineLabel: "Ollama",
-      models: parsed.models.map((m) => m.name ?? m.model ?? "").filter(Boolean),
+      models: cleanModels(parsed.models.map((m) => m.name ?? m.model ?? "")),
       latency: {},
     };
   } catch {
@@ -470,7 +535,7 @@ export function readOpenAiModels(json: string): string[] {
   try {
     const parsed = JSON.parse(json) as { data?: { id?: string }[] };
     if (!Array.isArray(parsed?.data)) return [];
-    return parsed.data.map((m) => m.id ?? "").filter(Boolean);
+    return cleanModels(parsed.data.map((m) => m.id ?? ""));
   } catch {
     return [];
   }

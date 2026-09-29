@@ -16,7 +16,7 @@ import {
   type AppConfig,
   type ClusterSnapshot,
 } from "@sparktop/core";
-import { screen } from "./ansi.ts";
+import { screen, scrubControl } from "./ansi.ts";
 import { EXIT_USAGE, USAGE, UsageError, parseOptions, version, type Options } from "./options.ts";
 import { footer, render, type RenderState, type View } from "./render.ts";
 
@@ -238,7 +238,7 @@ if (opts.once || !out.isTTY) {
   state.width = out.columns ?? 120;
   state.height = 9999;
   const lines = render(store.snapshot, state);
-  out.write(lines.join("\n") + "\n");
+  out.write(scrubControl(lines.join("\n")) + "\n");
   stopSource();
   process.exit(store.snapshot?.nodes.some((n) => n.status === "online") ? 0 : 1);
 }
@@ -318,10 +318,10 @@ function draw(): void {
   const body = render(store.snapshot, state).slice(0, Math.max(0, H - 2));
   const chunks: string[] = [screen.home];
 
-  for (const line of body) chunks.push(line, screen.clearLine, "\n");
+  for (const line of body) chunks.push(scrubControl(line), screen.clearLine, "\n");
   // Pad so stale content below the new frame is erased.
   for (let i = body.length; i < H - 2; i++) chunks.push(screen.clearLine, "\n");
-  chunks.push(footer(state, state.width, store.snapshot?.nodes.length ?? 0), screen.clearLine);
+  chunks.push(scrubControl(footer(state, state.width, store.snapshot?.nodes.length ?? 0)), screen.clearLine);
 
   out.write(chunks.join(""));
 }

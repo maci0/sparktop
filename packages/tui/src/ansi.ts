@@ -190,6 +190,72 @@ export function truncate(s: string, width: number): string {
   return COLOR_ENABLED ? `${out}…\x1b[0m` : `${out}…`;
 }
 
+const SGR_RE = /\x1b\[[0-9;]*m/y;
+const CSI_FINAL_RE = /[@-~]/g;
+/** OSC and the DCS/SOS/PM/APC string sequences, all of which carry text. */
+const STRING_STARTERS = ["]", "P", "X", "^", "_"];
+
+/** End of a string sequence: the next BEL, or the next ST (`ESC \`). */
+function stringEnd(s: string, from: number): number {
+  for (let i = from; i < s.length; i++) {
+    if (s[i] === "\x07") return i + 1;
+    if (s[i] === "\x1b" && s[i + 1] === "\\") return i + 2;
+  }
+  return s.length;
+}
+
+/**
+ * Strip terminal control characters from text read off a node.
+ *
+ * A frame is mostly not this app's own output: the model ids, container images,
+ * mount points, sensor labels and GPU names in it come from remote machines over
+ * the network, and any of them can carry an escape sequence. Left in, that
+ * sequence moves the cursor, erases the screen, retitles the window or rewrites
+ * the row above, so the dashboard ends up showing numbers the cluster never
+ * reported. SGR colour is the only sequence this app emits, so it passes
+ * through; every other escape sequence is dropped whole, and so is every C0
+ * control, DEL and C1 byte, the newline and carriage return among them, since
+ * those would break the frame's line structure as well.
+ */
+export function scrubControl(s: string): string {
+  let out = "";
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i]!;
+    if (ch === "\x1b") {
+      SGR_RE.lastIndex = i;
+      const sgr = SGR_RE.exec(s);
+      if (sgr) {
+        out += sgr[0];
+        i += sgr[0].length;
+        continue;
+      }
+      // A CSI runs to its final byte; anything else consumes one more byte.
+      // The final byte is searched forward from the parameter bytes, so this
+      // regex must be global: sticky would only test the one byte there.
+      if (s[i + 1] === "[") {
+        CSI_FINAL_RE.lastIndex = i + 2;
+        const fin = CSI_FINAL_RE.exec(s);
+        i = fin ? fin.index + 1 : s.length;
+      } else if (STRING_STARTERS.includes(s[i + 1] ?? "")) {
+        // OSC and the other string sequences end at BEL or ST, not a final byte.
+        i = stringEnd(s, i + 2);
+      } else {
+        i = Math.min(s.length, i + 2);
+      }
+      continue;
+    }
+    const cp = ch.codePointAt(0)!;
+    if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp <= 0x9f)) {
+      i += String.fromCodePoint(cp).length;
+      continue;
+    }
+    out += ch;
+    i += ch.length;
+  }
+  return out;
+}
+
 const BLOCKS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
 
 /**
