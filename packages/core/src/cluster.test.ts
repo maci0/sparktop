@@ -6,7 +6,7 @@
  * derived from addressing and then corroborated with traffic counters.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -419,6 +419,20 @@ describe("formatting", () => {
 });
 
 describe("credential sealing", () => {
+  /*
+   * The key comes from the environment, which the whole test process shares, so
+   * each test starts from a known state and leaves none behind: a leaked
+   * SPARKTOP_SECRET would silently change the key for every later test file.
+   */
+  const prior = process.env.SPARKTOP_SECRET;
+  beforeEach(() => {
+    delete process.env.SPARKTOP_SECRET;
+  });
+  afterAll(() => {
+    if (prior === undefined) delete process.env.SPARKTOP_SECRET;
+    else process.env.SPARKTOP_SECRET = prior;
+  });
+
   test("round-trips under the configured secret", () => {
     process.env.SPARKTOP_SECRET = "test-secret-value";
     const sealed = encryptSecret("hunter2");
@@ -440,6 +454,27 @@ describe("credential sealing", () => {
     const parts = sealed.split(":");
     parts[3] = Buffer.from("tampered").toString("base64");
     expect(() => decryptSecret(parts.join(":"))).toThrow();
+  });
+
+  test("rejects a sealed record that is missing a field", () => {
+    process.env.SPARKTOP_SECRET = "secret-one";
+    const sealed = encryptSecret("hunter2");
+    const parts = sealed.split(":");
+    // A truncated record must not be silently decrypted to garbage.
+    expect(() => decryptSecret(parts.slice(0, 3).join(":"))).toThrow(/Malformed/);
+  });
+
+  test("passes a hand-written plaintext password through unchanged", () => {
+    // Configs written before sealing existed hold a bare password, and
+    // refusing to read them would lock those installs out.
+    process.env.SPARKTOP_SECRET = "secret-one";
+    expect(decryptSecret("hunter2")).toBe("hunter2");
+  });
+
+  test("refuses to seal or open when no secret is configured", () => {
+    // Without a key the alternative is a silent no-op that looks like success.
+    expect(() => encryptSecret("hunter2")).toThrow(/SPARKTOP_SECRET/);
+    expect(() => decryptSecret("enc.v1:a:b:c")).toThrow(/SPARKTOP_SECRET/);
   });
 
   test("compares tokens without leaking length via early exit", () => {

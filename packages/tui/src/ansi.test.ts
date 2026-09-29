@@ -7,10 +7,68 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { C, COLOR_ENABLED, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel } from "./ansi.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { C, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel } from "./ansi.ts";
+
+/**
+ * Evaluate an expression against ansi.ts in a process whose colour switch is
+ * pinned by the environment.
+ *
+ * `COLOR_ENABLED` is read once at import, so a test process inherits whatever
+ * the terminal or CI happens to provide. The colour and no-colour renderings
+ * are different code paths, and branching on the ambient value would leave one
+ * of them unchecked in any given run.
+ *
+ * Each caller carries a raised timeout: the child is a full bun start-up, which
+ * on a loaded machine runs past the 5s default.
+ */
+async function drawIn<T>(childEnv: Record<string, string>, expr: string): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), "sparktop-ansi-"));
+  const script = join(dir, "draw.ts");
+  writeFileSync(
+    script,
+    `import * as ansi from ${JSON.stringify(join(import.meta.dir, "ansi.ts"))};\n` +
+      `process.stdout.write(JSON.stringify(${expr}));\n`
+  );
+  // Unset rather than set-to-undefined: an inherited NO_COLOR would otherwise
+  // beat the FORCE_COLOR this test is asking for. TERM is pinned too, since a
+  // `dumb` TERM disables colour outright and CI runners set it.
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    TERM: "xterm-256color",
+    ...childEnv,
+  };
+  if (childEnv.NO_COLOR === undefined) delete env.NO_COLOR;
+  if (childEnv.FORCE_COLOR === undefined) delete env.FORCE_COLOR;
+  const proc = Bun.spawn(["bun", "run", script], {
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = await new Response(proc.stdout).text();
+  const err = await new Response(proc.stderr).text();
+  await proc.exited;
+  if (proc.exitCode !== 0) throw new Error(`ansi child exited ${proc.exitCode}: ${err}`);
+  return JSON.parse(out) as T;
+}
+
+const COLOURED = { FORCE_COLOR: "1" };
+const UNCOLOURED = { NO_COLOR: "1", FORCE_COLOR: "1" };
+
+/** One gauge row, drawn with colour pinned to the given mode. */
+const gaugeIn = (mode: Record<string, string>, pct: number, width: number): Promise<string> =>
+  drawIn<string[]>(mode, `ansi.gauge(${pct}, ${width}, 1, ansi.TONE.series1)`).then((rows) => rows[0]!);
+
+/** The escape byte, named so assertions never embed a raw control character. */
+const ESC = String.fromCharCode(27);
+
+/** One SGR sequence, for counting colour runs. */
+const escapeRun = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
 
 /** Strip SGR so assertions see only glyphs. */
-const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const plain = (s: string) => s.replace(escapeRun, "");
 
 describe("braille chart", () => {
   test("returns exactly the requested number of rows", () => {
@@ -97,6 +155,20 @@ describe("panel", () => {
     // A border would consume more columns than the content has.
     expect(panel("T", ["abc"], 6)).toEqual(["abc"]);
   });
+
+  test("keeps the box intact when the coloured content is truncated", async () => {
+    /*
+     * Truncation has to cut on the reset that closes a style, or the leftover
+     * escape colours the border and the box falls apart. Uncovered without this
+     * child, since the panel here draws with colour off.
+     */
+    const rows = await drawIn<string[]>(
+      COLOURED,
+      `ansi.panel("T", [ansi.C.series1("x".repeat(200))], 30)`
+    );
+    expect(rows.map(plain).every((r) => r.length === 30)).toBe(true);
+    expect(rows.map(plain)[1]).toContain("…");
+  }, 20_000);
 });
 
 describe("coreBars", () => {
@@ -160,34 +232,44 @@ describe("gauge", () => {
     expect(gauge(50, 20, 0, TONE.series1)).toEqual([]);
   });
 
-  test("emits runs, not one escape pair per cell", () => {
+  test("emits runs, not one escape pair per cell", async () => {
     /*
      * Colouring each cell individually is what drew a visible box around the
      * number: the terminal treats every cell as its own styled span. A 40-wide
-     * gauge has at most a handful of distinct runs.
+     * gauge has at most a handful of distinct runs. Counted with colour forced
+     * on, since a no-colour run emits no escapes at all and the count would be
+     * zero for the wrong reason.
      */
-    const row = gauge(60, 40, 1, TONE.series1)[0]!;
-    const escapes = row.match(/\[[0-9;]*m/g) ?? [];
+    const row = await gaugeIn(COLOURED, 60, 40);
+    const escapes = row.match(escapeRun) ?? [];
+    expect(escapes.length).toBeGreaterThan(0);
     expect(escapes.length).toBeLessThanOrEqual(12);
-  });
+  }, 20_000);
 
-  test("fills with background when coloured, and with glyphs when not", () => {
+  test("fills with a background when colour is on", async () => {
     /*
      * Block glyphs leave hairline seams between cells, so a coloured gauge is
-     * painted as a background. Without colour that would be blank space saying
-     * nothing, so the glyphs come back — which is what a NO_COLOR run or a
-     * plain-text capture gets.
+     * painted as a background rather than as a run of block characters.
      */
-    const row = gauge(60, 40, 1, TONE.series1)[0]!;
-    if (COLOR_ENABLED) {
-      expect(plain(row)).not.toContain("█");
-      expect(row).toContain("48;2;");
-    } else {
-      expect(plain(row)).toContain("█");
-      expect(plain(row)).toContain("░");
-    }
+    const row = await gaugeIn(COLOURED, 60, 40);
+    expect(plain(row)).not.toContain("█");
+    expect(row).toContain("48;2;");
     expect(plain(row)).toHaveLength(40);
-  });
+  }, 20_000);
+
+  test("fills with glyphs when NO_COLOR wins over FORCE_COLOR", async () => {
+    /*
+     * Without colour the background would be blank space saying nothing, so the
+     * glyphs come back — which is what a NO_COLOR run or a plain-text capture
+     * gets. NO_COLOR has to beat FORCE_COLOR, or a user who asked for no colour
+     * still gets escapes.
+     */
+    const row = await gaugeIn(UNCOLOURED, 60, 40);
+    expect(plain(row)).toContain("█");
+    expect(plain(row)).toContain("░");
+    expect(row).not.toContain(ESC);
+    expect(plain(row)).toHaveLength(40);
+  }, 20_000);
 });
 
 describe("coreGrid", () => {
