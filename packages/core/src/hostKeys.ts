@@ -23,7 +23,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { configPath } from "./config.ts";
@@ -83,8 +83,16 @@ function save(pins: PinFile): void {
   const path = hostKeysPath();
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(pins, null, 2), { mode: 0o600 });
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, JSON.stringify(pins, null, 2), { mode: 0o600 });
+    renameSync(tmp, path);
+  } catch (err) {
+    // A half-written pin file is of no use to anyone, and this runs inside a
+    // handshake: leaving it behind would accumulate a stray file per failed
+    // write rather than report the one that failed.
+    rmSync(tmp, { force: true });
+    throw err;
+  }
   cache = pins;
   cachePath = path;
 }

@@ -97,12 +97,32 @@ export function assertImage(ref: string): string {
 /** Run a command over an existing SSH connection, capturing its exit status. */
 export function run(client: Client, command: string, timeoutMs = 120_000): Promise<ControlResult> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Command timed out after ${timeoutMs}ms`)), timeoutMs);
+    // The channel, once exec has returned one. Held so a timeout can close it.
+    let channel: { close: () => void } | null = null;
+    let settled = false;
+    const settle = (finish: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      finish();
+    };
+    const timer = setTimeout(
+      () =>
+        settle(() => {
+          /*
+           * Rejecting does not stop the command. Without this close the far
+           * side keeps running it, so a timed-out `docker compose up` finishes
+           * after the caller has been told it failed, and the next one starts
+           * on top of it.
+           */
+          channel?.close();
+          reject(new Error(`Command timed out after ${timeoutMs}ms: ${command}`));
+        }),
+      timeoutMs
+    );
     client.exec(command, (err, stream) => {
-      if (err) {
-        clearTimeout(timer);
-        return reject(err);
-      }
+      if (err) return settle(() => reject(err));
+      channel = stream;
       let stdout = "";
       let stderr = "";
       let exitCode: number | null = null;
@@ -143,10 +163,19 @@ export async function listImages(
 ): Promise<{ repository: string; tag: string; id: string; size: string; created: string }[]> {
   const res = await run(
     client,
-    `docker images --format '{{.Repository}}\\t{{.Tag}}\\t{{.ID}}\\t{{.Size}}\\t{{.CreatedSince}}' 2>/dev/null`,
+    `docker images --format '{{.Repository}}\\t{{.Tag}}\\t{{.ID}}\\t{{.Size}}\\t{{.CreatedSince}}'`,
     30_000
   );
-  if (!res.ok) return [];
+  /*
+   * An empty list and a docker that could not be reached look identical, and
+   * the empty one is the dangerous reading: the picker offers no image to swap
+   * in, and nothing anywhere says why. The command and whatever the node said
+   * about it travel with the failure instead.
+   */
+  if (!res.ok) {
+    throw new Error(`docker images failed on this node (exit ${res.exitCode}): ${res.stderr || "no output"}`);
+  }
+  if (!res.stdout) return [];
   return res.stdout
     .split("\n")
     .map((l) => l.split("\t"))
@@ -210,8 +239,14 @@ export interface ContainerInfo {
  */
 export async function inspectContainer(client: Client, container: string): Promise<ContainerInfo | null> {
   const id = assertContainer(container);
-  const res = await run(client, `docker inspect ${id} 2>/dev/null`, 30_000);
-  if (!res.ok || !res.stdout) return null;
+  const res = await run(client, `docker inspect ${id}`, 30_000);
+  // No such container is an ordinary answer, and docker says so on stderr
+  // rather than by exiting non-zero with nothing to go on.
+  if (!res.ok) {
+    if (/no such (object|container)/i.test(res.stderr)) return null;
+    throw new Error(`docker inspect ${id} failed (exit ${res.exitCode}): ${res.stderr || "no output"}`);
+  }
+  if (!res.stdout) return null;
   try {
     const parsed = JSON.parse(res.stdout) as {
       Name?: string;
@@ -239,8 +274,17 @@ export async function inspectContainer(client: Client, container: string): Promi
             }
           : null,
     };
-  } catch {
-    return null;
+  } catch (e) {
+    /*
+     * Not the same as "no such container", and the difference decides what the
+     * next step is. Returning null here would tell the swap planner this
+     * container is not compose-managed, and it would then plan a manual
+     * recreate on the strength of output nobody managed to read.
+     */
+    throw new Error(
+      `docker inspect ${id} returned output that is not JSON: ${(e as Error).message}. ` +
+        `First 200 bytes: ${JSON.stringify(res.stdout.slice(0, 200))}`
+    );
   }
 }
 

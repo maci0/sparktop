@@ -130,6 +130,15 @@ const IDENTIFY_INTERVAL_MS = 300_000;
 export interface NodeCollectorEvents {
   snapshot: (s: NodeSnapshot) => void;
   status: (status: NodeStatus, error: string | null) => void;
+  /**
+   * Outcome of one slow poll: the failure, or null when it landed.
+   *
+   * Separate from `status` because a slow poll that fails is not a node that
+   * went away. Fast metrics keep flowing and the previous inventory is still
+   * being served, so nothing about the node's status changes and the failure
+   * would otherwise leave no trace at all.
+   */
+  slowPoll: (error: string | null) => void;
 }
 
 export declare interface NodeCollector {
@@ -485,8 +494,11 @@ export class NodeCollector extends EventEmitter {
           this.fastScript = buildFastProbe(found);
         }
       }
-    } catch {
+
+      this.emit("slowPoll", null);
+    } catch (err) {
       // A failed slow poll keeps the previous inventory; fast metrics continue.
+      this.emit("slowPoll", (err as Error).message);
     } finally {
       this.slowInFlight = false;
       this.scheduleSlow();

@@ -250,61 +250,70 @@ export class HistoryDb {
        WHERE id = ?`
     );
 
-    const seen = new Set<string>();
-    for (const e of endpoints) {
-      if (!e.reachable) continue;
-      // An engine serving nothing still counts as a run of the empty model, so
-      // uptime is visible even before the first request.
-      const models = e.models.length ? e.models : ["(none)"];
-      for (const model of models) {
-        seen.add(`${e.id}|${model}`);
-        const open = openStmt.get(e.id, model);
-        const tps = e.decodeTokensPerSec ?? e.generationTokensPerSec ?? 0;
+    /*
+     * One transaction, like the sample write below. A failure part way through
+     * a fleet of endpoints would otherwise leave the ones already visited
+     * advanced and the rest not: a run reopened on one endpoint while another
+     * was closed as stale, from a single failed write. The caller retries the
+     * whole snapshot, which is only the same snapshot if it committed whole.
+     */
+    this.db.transaction(() => {
+      const seen = new Set<string>();
+      for (const e of endpoints) {
+        if (!e.reachable) continue;
+        // An engine serving nothing still counts as a run of the empty model, so
+        // uptime is visible even before the first request.
+        const models = e.models.length ? e.models : ["(none)"];
+        for (const model of models) {
+          seen.add(`${e.id}|${model}`);
+          const open = openStmt.get(e.id, model);
+          const tps = e.decodeTokensPerSec ?? e.generationTokensPerSec ?? 0;
 
-        if (open && ts - open.last_seen_at <= RUN_GAP_MS) {
-          update.run(
-            ts,
-            e.generationTokensTotal,
-            e.promptTokensTotal,
-            e.requestsFinishedTotal,
-            Math.max(open.peak_tokens_per_sec, tps),
-            e.nodeLabel,
-            open.id
-          );
-        } else {
-          // Either brand new, or resuming after a gap long enough that calling
-          // it the same run would be a lie about continuity.
-          if (open) this.closeRun(open.id, open.last_seen_at);
-          insert.run(
-            e.nodeId,
-            e.nodeLabel,
-            e.id,
-            e.port,
-            e.engine,
-            model,
-            ts,
-            ts,
-            e.generationTokensTotal,
-            e.generationTokensTotal,
-            e.promptTokensTotal,
-            e.promptTokensTotal,
-            e.requestsFinishedTotal,
-            e.requestsFinishedTotal,
-            tps
-          );
+          if (open && ts - open.last_seen_at <= RUN_GAP_MS) {
+            update.run(
+              ts,
+              e.generationTokensTotal,
+              e.promptTokensTotal,
+              e.requestsFinishedTotal,
+              Math.max(open.peak_tokens_per_sec, tps),
+              e.nodeLabel,
+              open.id
+            );
+          } else {
+            // Either brand new, or resuming after a gap long enough that calling
+            // it the same run would be a lie about continuity.
+            if (open) this.closeRun(open.id, open.last_seen_at);
+            insert.run(
+              e.nodeId,
+              e.nodeLabel,
+              e.id,
+              e.port,
+              e.engine,
+              model,
+              ts,
+              ts,
+              e.generationTokensTotal,
+              e.generationTokensTotal,
+              e.promptTokensTotal,
+              e.promptTokensTotal,
+              e.requestsFinishedTotal,
+              e.requestsFinishedTotal,
+              tps
+            );
+          }
         }
       }
-    }
 
-    // Close anything that has stopped reporting.
-    const stale = this.db
-      .query<{ id: number; endpoint_id: string; model: string; last_seen_at: number }, [number]>(
-        `SELECT id, endpoint_id, model, last_seen_at FROM runs WHERE ended_at IS NULL AND last_seen_at < ?`
-      )
-      .all(ts - RUN_GAP_MS);
-    for (const row of stale) {
-      if (!seen.has(`${row.endpoint_id}|${row.model}`)) this.closeRun(row.id, row.last_seen_at);
-    }
+      // Close anything that has stopped reporting.
+      const stale = this.db
+        .query<{ id: number; endpoint_id: string; model: string; last_seen_at: number }, [number]>(
+          `SELECT id, endpoint_id, model, last_seen_at FROM runs WHERE ended_at IS NULL AND last_seen_at < ?`
+        )
+        .all(ts - RUN_GAP_MS);
+      for (const row of stale) {
+        if (!seen.has(`${row.endpoint_id}|${row.model}`)) this.closeRun(row.id, row.last_seen_at);
+      }
+    })();
   }
 
   private closeRun(id: number, endedAt: number): void {

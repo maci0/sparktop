@@ -95,6 +95,7 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     const finish = (r: ConnectionTestResult) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       client.end();
       resolve(r);
     };
@@ -106,15 +107,16 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
 
     client.on("ready", () => {
       client.exec(CHECK, (execErr, stream) => {
-        if (execErr) {
-          clearTimeout(timer);
-          return finish({ ok: false, error: execErr.message });
-        }
+        if (execErr) return finish({ ok: false, error: execErr.message });
         let out = "";
         stream.on("data", (d: Buffer) => (out += d.toString()));
         stream.stderr.resume();
+        // A connection dropped with the check in flight arrives here. With no
+        // listener Node throws it, taking the server down over a one-shot
+        // onboarding probe; the outer timer would have answered the form
+        // correctly had the rejection just been allowed to happen.
+        stream.on("error", (e: Error) => finish({ ok: false, error: `Probe failed: ${e.message}` }));
         stream.on("close", () => {
-          clearTimeout(timer);
           const s = splitSections(out);
           const hostLines = (s.host ?? "").split("\n").map((x) => x.trim());
           const gpu = (s.gpu ?? "").trim().split("\n")[0] ?? "";
@@ -154,7 +156,6 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     });
 
     client.on("error", (e) => {
-      clearTimeout(timer);
       // ssh2's messages are terse; translate the common ones.
       const msg = e.message || String(e);
       const friendly = /All configured authentication methods failed/i.test(msg)
@@ -172,7 +173,6 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     try {
       client.connect(cfg);
     } catch (e) {
-      clearTimeout(timer);
       finish({ ok: false, error: (e as Error).message });
     }
   });

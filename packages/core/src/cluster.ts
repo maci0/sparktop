@@ -49,6 +49,8 @@ const CONFIRM_FLOOR_BPS = 2_000_000;
 
 export interface ClusterMonitorEvents {
   snapshot: (s: ClusterSnapshot) => void;
+  /** A node's slow poll failed, or recovered. `error` is null on success. */
+  slowPoll: (nodeId: string, error: string | null) => void;
 }
 
 export declare interface ClusterMonitor {
@@ -131,6 +133,7 @@ export class ClusterMonitor extends EventEmitter {
       this.latest.set(cfg.id, snap);
       this.scheduleEmit();
     });
+    c.on("slowPoll", (error) => this.emit("slowPoll", cfg.id, error));
     this.collectors.set(cfg.id, c);
     c.start();
   }

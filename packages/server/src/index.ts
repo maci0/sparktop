@@ -258,6 +258,7 @@ function logNodeTransitions(snap: ClusterSnapshot): void {
   for (const [id, prev] of nodeState) {
     if (seen.has(id)) continue;
     nodeState.delete(id);
+    probeFaults.delete(id);
     log.warn("node removed from cluster", { node: id, lastStatus: prev.status });
   }
 }
@@ -282,6 +283,27 @@ monitor.on("snapshot", (snap) => {
   }
   broadcast({ type: "snapshot", data: snap });
 });
+
+/*
+ * A slow poll that fails is invisible from outside: the node stays online, the
+ * dashboard keeps rendering the previous inventory, and the fast tier carries
+ * on. Rate limited per node for the same reason as any other per-interval
+ * fault, and reported once more when it clears so a node that has been quietly
+ * failing is distinguishable from one that never failed at all.
+ */
+const probeFaults = new Map<string, ReturnType<typeof makeFaultLog>>();
+
+function probeFault(nodeId: string, error: string | null): void {
+  let f = probeFaults.get(nodeId);
+  if (!f) {
+    f = makeFaultLog(`slow probe on ${nodeId}`, "slow_probe");
+    probeFaults.set(nodeId, f);
+  }
+  if (error === null) f.ok();
+  else f.fail(error, { node: nodeId });
+}
+
+monitor.on("slowPoll", probeFault);
 
 monitor.start();
 
@@ -611,8 +633,11 @@ const server = Bun.serve<SocketData, never>({
     if (res) {
       try {
         res.headers.set("x-request-id", id);
-      } catch {
-        // An immutable response still gets logged and counted; only the echo is lost.
+      } catch (e) {
+        // An immutable response still gets logged and counted; only the echo is
+        // lost, and at debug because the alternative is a line per response
+        // from whichever handler built it that way.
+        log.debug("response headers immutable, request id not echoed", { route, requestId: id, ...errorFields(e) });
       }
     }
     observeRequest(route, req.method, status, ms / 1000);

@@ -6,7 +6,7 @@
  * rename) so a crash mid-write cannot leave an unparseable registry behind.
  */
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AppConfig, NodeConfig, PublicNodeConfig } from "./types.ts";
@@ -171,8 +171,16 @@ export async function loadConfig(path = configPath()): Promise<AppConfig> {
 export async function saveConfig(cfg: AppConfig, path = configPath()): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
-  await rename(tmp, path);
+  try {
+    await writeFile(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+    await rename(tmp, path);
+  } catch (err) {
+    // The rename is what publishes the file, so a failure before or during it
+    // leaves a partial temp file beside the real one, holding sealed
+    // credentials, with nothing to clean it up but the next manual sweep.
+    await rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
 }
 
 function normalizeNode(n: Partial<NodeConfig>): NodeConfig {
