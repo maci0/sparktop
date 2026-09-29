@@ -11,6 +11,13 @@ on:
 permissions:
   contents: read
 
+# Superseded runs are stopped: a push to a PR branch makes the previous run
+# answer a question nobody is asking any more, and it holds a runner and a
+# multi-arch emulated build the whole time.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The TypeScript/TSX tree is gated by `bun run typecheck` in the test job.
   # The shell, Python and YAML around it are not compiled by anything, so they
@@ -65,6 +72,15 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ matrix.bun }}
+
+      # Re-installing every package on every run is the slow part of this job.
+      # Keyed on the lockfile, so a dependency change is what invalidates it.
+      - name: Cache package downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ matrix.bun }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ matrix.bun }}-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

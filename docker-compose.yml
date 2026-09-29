@@ -20,7 +20,11 @@ services:
     container_name: sparktop
     restart: unless-stopped
     ports:
-      - "${SPARKTOP_PORT:-5757}:5757"
+      # Loopback by default: the dashboard is unauthenticated unless
+      # SPARKTOP_TOKEN is set, and the node registry it serves holds sealed
+      # SSH credentials. Set SPARKTOP_BIND=0.0.0.0 to reach it from another
+      # machine, and set SPARKTOP_TOKEN when you do.
+      - "${SPARKTOP_BIND:-127.0.0.1}:${SPARKTOP_PORT:-5757}:5757"
     environment:
       # Nodes to monitor. Either list them here, or manage them at runtime
       # through the API and leave this unset.
@@ -75,6 +79,12 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # The collector is one SSH fan-out per node, so its cost tracks the fleet,
+    # not the web UI. Capping it stops a stuck collector from starving whatever
+    # else runs on the Spark.
+    mem_limit: "${SPARKTOP_MEM_LIMIT:-512m}"
+    cpus: "${SPARKTOP_CPUS:-1.0}"
+    pids_limit: "${SPARKTOP_PIDS_LIMIT:-256}"
 
 volumes:
   # History database and its backups. `docker volume inspect

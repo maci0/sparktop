@@ -17,3 +17,15 @@ coverage
 id_ed25519*
 id_rsa*
 sparktop_key*
+docs
+data
+backups
+.ruff_cache
+.scratch
+.variant-staging
+*.db
+*.db-wal
+*.db-shm
+*.tsbuildinfo
+*.ps1
+*.py

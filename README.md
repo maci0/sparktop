@@ -98,7 +98,9 @@ SPARKTOP_COMMIT=$(git rev-parse HEAD) docker compose up -d
 ```
 
 The image is multi-arch (`linux/arm64` + `linux/amd64`), so it runs on a Spark or
-on anything else that can reach them.
+on anything else that can reach them. Compose publishes the dashboard on
+`127.0.0.1`; set `SPARKTOP_BIND=0.0.0.0` (and `SPARKTOP_TOKEN`) to reach it
+from another machine.
 
 **Without Docker** — requires [Bun](https://bun.sh) 1.4+:
 
@@ -610,6 +612,10 @@ and `SPARKTOP_WEB_ROOT`; a flag wins over the environment.
 | `SPARKTOP_COMMIT` | from git | Commit this build came from. Set as a Docker build arg, since `.git` is not in the image |
 | `SPARKTOP_REPO` | `metaspartan/sparktop` | Repository the update check compares against |
 | `SPARKTOP_PORT` | `5757` | Listen port, 1 to 65535 |
+| `SPARKTOP_BIND` | `127.0.0.1` | Compose only: address the published port binds to. `0.0.0.0` makes the dashboard reachable off-box, so set `SPARKTOP_TOKEN` with it |
+| `SPARKTOP_MEM_LIMIT` | `512m` | Compose only: container memory cap |
+| `SPARKTOP_CPUS` | `1.0` | Compose only: container CPU cap |
+| `SPARKTOP_PIDS_LIMIT` | `256` | Compose only: container process cap |
 | `SPARKTOP_HOST` | `0.0.0.0` | Bind address |
 | `SPARKTOP_CONFIG` | `./config/nodes.json` | Node registry path |
 | `SPARKTOP_WEB_ROOT` | `packages/web/dist` | Built web UI to serve |

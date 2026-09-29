@@ -23,7 +23,11 @@ cd "$REPO"
 
 OUTPUT=packages/web/dist
 
-# Outside the tree so a stray dist directory cannot end up in the build context.
+# Outside the tree, and not merely "somewhere else": the second copy has no
+# .git, so Tailwind walks up from it looking for a project root. Under /tmp it
+# finds nothing, under a directory inside this checkout it finds this one and
+# scans the outer tree as well, which changes the emitted CSS and fails the
+# comparison for a reason that has nothing to do with the build.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/sparktop-repro.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -41,7 +45,8 @@ snapshot "$WORK/a"
 # 2. Same source, different directory, timezone and locale.
 SECOND="$WORK/build-two/some-much-longer-directory-name"
 mkdir -p "$SECOND"
-tar -cf - --exclude=node_modules --exclude=.git --exclude=dist -C "$REPO" . | tar -xf - -C "$SECOND"
+tar -cf - --exclude=node_modules --exclude=.git --exclude=dist --exclude=.scratch \
+  -C "$REPO" . | tar -xf - -C "$SECOND"
 cd "$SECOND"
 TZ=Pacific/Kiritimati LC_ALL=C bun install --frozen-lockfile >/dev/null
 TZ=Pacific/Kiritimati LC_ALL=C bun run build:web >/dev/null
