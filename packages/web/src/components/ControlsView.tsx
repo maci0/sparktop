@@ -35,15 +35,25 @@ interface SwapPlan {
   warnings: string[];
 }
 
+/**
+ * One action awaiting confirmation.
+ *
+ * `requestId` is minted when the confirmation opens, not when Confirm is
+ * pressed, so that a double click, a retry after a dropped connection, or the
+ * same confirmation sent twice all carry one key: the server then replays the
+ * first answer instead of stopping or recreating the container a second time.
+ */
 type Pending =
-  | { kind: "action"; nodeId: string; container: string; action: "start" | "stop" | "restart"; command: string }
-  | { kind: "swap"; nodeId: string; plan: SwapPlan };
+  | { kind: "action"; nodeId: string; container: string; action: "start" | "stop" | "restart"; command: string; requestId: string }
+  | { kind: "swap"; nodeId: string; plan: SwapPlan; requestId: string };
 
 export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
   const [status, setStatus] = useState<ControlStatus | null>(null);
   const [images, setImages] = useState<Record<string, ImageRow[]>>({});
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Mirrors `busy` synchronously, for the double click that beats a re-render. */
+  const running = useRef(false);
   const [log, setLog] = useState<{ ok: boolean; text: string }[]>([]);
 
   useEffect(() => {
@@ -75,7 +85,7 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
     });
     const d = (await r.json()) as { command?: string; error?: string };
     if (d.error) return note(false, d.error);
-    setPending({ kind: "action", nodeId, container, action, command: d.command ?? "" });
+    setPending({ kind: "action", nodeId, container, action, command: d.command ?? "", requestId: crypto.randomUUID() });
   }
 
   async function previewSwap(nodeId: string, container: string, image: string) {
@@ -86,11 +96,19 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
     });
     const d = (await r.json()) as { plan?: SwapPlan; error?: string };
     if (d.error || !d.plan) return note(false, d.error ?? "Could not build a plan");
-    setPending({ kind: "swap", nodeId, plan: d.plan });
+    setPending({ kind: "swap", nodeId, plan: d.plan, requestId: crypto.randomUUID() });
   }
 
   async function confirm() {
     if (!pending) return;
+    /*
+     * The disabled button is a re-render away from catching a second click, and
+     * `busy` state is not yet updated when the second one arrives in the same
+     * tick. The ref is set synchronously, so a double click is refused here
+     * rather than being sent twice and left for the server to deduplicate.
+     */
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     // The log entry names the action it refers to: several nodes and
     // containers share one list, so a bare "Done." says nothing about which
@@ -110,18 +128,24 @@ export function ControlsView({ nodes }: { nodes: NodeSnapshot[] }) {
           : { container: pending.plan.container, image: pending.plan.toImage, apply: true };
       const r = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "idempotency-key": pending.requestId },
         body: JSON.stringify(body),
       });
       const d = (await r.json()) as { ok?: boolean; applied?: boolean; error?: string; stderr?: string };
       const ok = d.ok ?? d.applied ?? false;
       const detail = d.error ?? d.stderr;
-      note(ok, detail ? `${what} — ${detail}` : ok ? `${what} — done.` : `${what} — failed.`);
+      // A replayed answer means this request was a repeat of one the server had
+      // already carried out. Saying so is the difference between "it ran" and
+      // "it ran once, and this second click did not run it again".
+      const replayed = r.headers.get("idempotency-replayed") === "true";
+      const suffix = replayed ? " — already done, not run again." : "";
+      note(ok, `${detail ? `${what} — ${detail}` : ok ? `${what} — done.` : `${what} — failed.`}${suffix}`);
     } catch (e) {
       note(false, `${what} — ${(e as Error).message}`);
     } finally {
       setBusy(false);
       setPending(null);
+      running.current = false;
     }
   }
 

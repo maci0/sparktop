@@ -43,6 +43,7 @@ import {
   type ServerMessage,
 } from "@sparktop/core";
 import { errorFields, log, type LogFields } from "./logger.ts";
+import { IdempotencyStore, fingerprint, readIdempotencyKey } from "./idempotency.ts";
 import {
   countError,
   enterRequest,
@@ -380,6 +381,74 @@ async function readBody<T>(req: Request): Promise<{ ok: true; value: T } | { ok:
   } catch {
     return { ok: false, response: err("Invalid JSON body") };
   }
+}
+
+/**
+ * Claims held for control actions, keyed by the caller's idempotency key.
+ *
+ * Bounded by both a count and a retention window, so a long-lived server does
+ * not accumulate a record per action forever.
+ */
+const controlClaims = new IdempotencyStore();
+
+/**
+ * Run a control action at most once per caller-supplied key.
+ *
+ * A restart, a pull or a compose recreate interrupts a machine that may be
+ * serving, so the second arrival of the same request has to be answered from
+ * what the first one did rather than acted on again. The routes that only
+ * preview an action do not come through here: they change nothing, and
+ * requiring a key to ask what would happen would be a barrier to asking.
+ *
+ * `fp` describes the operation itself, so a key carried over from another
+ * action is refused rather than answered with the wrong result.
+ */
+async function oncePerKey(req: Request, fp: string, act: () => Promise<Response>): Promise<Response> {
+  const key = readIdempotencyKey(req);
+  if (!key) {
+    return err(
+      "This action needs an Idempotency-Key header. Generate one per action (a UUID is fine) and " +
+        "reuse it for every retry of the same action, so a repeated request is not executed twice.",
+      400
+    );
+  }
+  const claim = controlClaims.claim(key, fp);
+  if (claim.outcome === "replay") {
+    const stored = claim.response!;
+    return new Response(stored.body, { status: stored.status, headers: { ...stored.headers, "idempotency-replayed": "true" } });
+  }
+  if (claim.outcome === "in-progress") {
+    return err("An identical action is already running. Wait for it to finish rather than starting a second one.", 409);
+  }
+  if (claim.outcome === "conflict") {
+    return err("This Idempotency-Key was already used for a different action. Use a new key for a new action.", 409);
+  }
+
+  /*
+   * If `act` throws, the claim is deliberately left held: the command may have
+   * reached the node before the connection failed, and releasing it would let a
+   * retry interrupt the machine a second time. The operator is not stuck, since
+   * choosing to run it again means sending a new key.
+   */
+  const res = await act();
+  const body = await res.text();
+  const headers: Record<string, string> = {};
+  res.headers.forEach((value, name) => {
+    headers[name] = value;
+  });
+
+  /*
+   * A 4xx here was decided before anything ran: an unparseable body, a
+   * container name that failed validation, controls turned off, no such node.
+   * The node is untouched, so the claim is released and the operator can
+   * correct the request and send it again under the same key. A 5xx may mean
+   * the command reached the node and failed part way, so that answer is kept
+   * and replayed rather than re-run.
+   */
+  if (res.status >= 500) controlClaims.complete(key, { status: res.status, headers, body });
+  else controlClaims.release(key);
+
+  return new Response(body, { status: res.status, headers });
 }
 
 /**
@@ -844,13 +913,24 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
           if (body.action !== "start" && body.action !== "stop" && body.action !== "restart") {
             return err("action must be start, stop or restart");
           }
-          const res = await collector.withClient((c) =>
-            containerAction(c, body.container!, body.action!, {
-              ...(body.dryRun !== undefined ? { dryRun: body.dryRun } : {}),
-              ...(body.timeoutSec !== undefined ? { timeoutSec: body.timeoutSec } : {}),
-            })
+          // A preview only prints the command, so it needs no key. Actually
+          // stopping or restarting the container does, because a repeat of that
+          // request interrupts the machine a second time.
+          if (body.dryRun) {
+            const preview = await collector.withClient((c) =>
+              containerAction(c, body.container!, body.action!, { dryRun: true })
+            );
+            return json(preview, preview.ok ? 200 : 500);
+          }
+          return oncePerKey(req, fingerprint([nodeId, body.container, body.action, body.timeoutSec]), () =>
+            collector
+              .withClient((c) =>
+                containerAction(c, body.container!, body.action!, {
+                  ...(body.timeoutSec !== undefined ? { timeoutSec: body.timeoutSec } : {}),
+                })
+              )
+              .then((res) => json(res, res.ok ? 200 : 500))
           );
-          return json(res, res.ok ? 200 : 500);
         }
 
         if (ctrl[2] === "swap" && req.method === "POST") {
@@ -863,18 +943,28 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
           if (!body.container || !body.image) return err("container and image are required");
 
           if (body.pullOnly) {
-            const res = await collector.withClient((c) => pullImage(c, body.image!));
-            return json(res, res.ok ? 200 : 500);
+            // A pull is safe to repeat, but the same key is still honoured so
+            // a retried request does not put a second multi-gigabyte transfer
+            // on a link that is already carrying the first.
+            return oncePerKey(req, fingerprint([nodeId, body.image, "pull"]), () =>
+              collector
+                .withClient((c) => pullImage(c, body.image!))
+                .then((res) => json(res, res.ok ? 200 : 500))
+            );
           }
 
           // A plan is always produced first; applying is a separate, explicit
           // request, so the destructive step is never a side effect of asking
-          // what it would do.
+          // what it would do. Planning inspects the node and changes nothing,
+          // so only the apply is deduplicated.
           const plan = await collector.withClient((c) => planImageSwap(c, body.container!, body.image!));
           if (!body.apply) return json({ plan, applied: false });
 
-          const res = await collector.withClient((c) => applyImageSwap(c, plan));
-          return json({ plan, applied: res.ok, result: res }, res.ok ? 200 : 500);
+          return oncePerKey(req, fingerprint([nodeId, body.container, body.image, "swap"]), () =>
+            collector
+              .withClient((c) => applyImageSwap(c, plan))
+              .then((res) => json({ plan, applied: res.ok, result: res }, res.ok ? 200 : 500))
+          );
         }
       } catch (e) {
         const msg = (e as Error).message;

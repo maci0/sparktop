@@ -667,8 +667,8 @@ same thing: use the default.
 | `POST` | `/api/nodes/test` | Dry-run a connection without saving |
 | `PATCH` | `/api/nodes/:id` | Edit a node; 409 if another node already uses that host, port and user |
 | `DELETE` | `/api/nodes/:id` | Remove a node |
-| `POST` | `/api/nodes/:id/container` | `start`, `stop` or `restart` a container. `403` when controls are disabled, `400` for a container name that fails validation |
-| `POST` | `/api/nodes/:id/swap` | Plan an image swap; the plan is always returned and only applied when `apply` is set. `pullOnly` pulls without planning. `403` when controls are disabled |
+| `POST` | `/api/nodes/:id/container` | `start`, `stop` or `restart` a container. `403` when controls are disabled, `400` for a container name that fails validation. An action that is not a `dryRun` needs an `Idempotency-Key` header |
+| `POST` | `/api/nodes/:id/swap` | Plan an image swap; the plan is always returned and only applied when `apply` is set. `pullOnly` pulls without planning. `403` when controls are disabled. `apply` and `pullOnly` need an `Idempotency-Key` header; planning and previewing do not |
 | `GET` | `/api/runs` | Serving sessions from durable history. `?days` defaults to 7 (1 to 3650) and `?limit` to 50 (1 to 500); an unparseable or out-of-range value falls back to the default |
 | `GET` | `/api/runs/samples` | Stored throughput samples. `?days` defaults to 1 (1 to 3650), optionally narrowed with `?endpoint=` |
 | `GET` | `/api/updates` | Whether newer commits or images exist |
@@ -682,6 +682,32 @@ curl -X POST http://localhost:5757/api/nodes \
 ```
 
 Adding, editing and removing nodes all take effect without a restart.
+
+Restarting a container and applying an image swap interrupt a machine that may
+be serving, so those two routes require an `Idempotency-Key` header. Mint one
+per action and reuse it for every retry of that same action: a repeat is
+answered from what the first attempt did rather than run again. A key already
+in flight answers `409`; a key already used for a different action answers
+`409`; a completed action replays its first answer with
+`idempotency-replayed: true`. Keys are remembered for three hours, which covers
+the longest action (a swap can spend 30 minutes on a single step). A request
+that never reached the node, such as one refused for an invalid container name,
+releases its key so a corrected retry can use it.
+
+```bash
+# Preview first (no key needed), then apply the plan under one key.
+curl -X POST http://localhost:5757/api/nodes/spark-a1b2/container \
+  -H 'content-type: application/json' \
+  -d '{"container":"vllm","action":"restart","dryRun":true}'
+
+curl -X POST http://localhost:5757/api/nodes/spark-a1b2/container \
+  -H 'content-type: application/json' \
+  -H "idempotency-key: $(uuidgen)" \
+  -d '{"container":"vllm","action":"restart"}'
+```
+
+Previewing an action, listing images and planning a swap change nothing, so
+they need no key.
 
 ### Prometheus
 

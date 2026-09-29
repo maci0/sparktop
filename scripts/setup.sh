@@ -179,8 +179,19 @@ for n in "${NODES[@]}"; do
     fi
   else
     # Busybox and macOS installs sometimes lack ssh-copy-id.
+    #
+    # The line is appended only when it is not already there. A bare `>>` grows
+    # authorized_keys by one line every run, and setup is a script people
+    # re-run against a fleet, so the file would fill with copies of a key that
+    # has not changed. The key is staged in a file on the far end first, since
+    # both the check and the append have to read it and stdin only serves one
+    # of them. The match is on whole lines, so a different key whose text merely
+    # contains this one is still appended.
     if ssh -o StrictHostKeyChecking=accept-new "$n" \
-        "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" \
+        "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat > ~/.ssh/.sparktop-key.pub \
+         && { grep -qxFf ~/.ssh/.sparktop-key.pub ~/.ssh/authorized_keys 2>/dev/null \
+              || cat ~/.ssh/.sparktop-key.pub >> ~/.ssh/authorized_keys; } \
+         && rm -f ~/.ssh/.sparktop-key.pub && chmod 600 ~/.ssh/authorized_keys" \
         < "$KEY.pub"; then
       ok "$n authorised"
     else
