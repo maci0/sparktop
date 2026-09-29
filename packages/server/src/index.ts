@@ -8,7 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createStaticHandler } from "./static";
+import { createStaticHandler } from "./static.ts";
 import { EXIT_USAGE, USAGE, UsageError, parseOptions, type ServerOptions } from "./options.ts";
 import {
   PROMETHEUS_CONTENT_TYPE,
@@ -16,8 +16,7 @@ import {
   ClusterMonitor,
   HistoryDb,
   HistoryStore,
-  checkImageUpdate,
-  checkSparktopUpdate,
+  createUpdateState,
   buildNodeConfig,
   configPath,
   envInt,
@@ -262,6 +261,11 @@ function logNodeTransitions(snap: ClusterSnapshot): void {
     log.warn("node removed from cluster", { node: id, lastStatus: prev.status });
   }
 }
+
+const updateState = createUpdateState({
+  latest: () => latest,
+  collector: (nodeId) => monitor.collector(nodeId),
+});
 
 monitor.on("snapshot", (snap) => {
   latest = snap;
@@ -946,75 +950,6 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
 function broadcastConfig(): void {
   history.prune(new Set(monitor.config.nodes.map((n) => n.id)));
   broadcast(configMessage());
-}
-
-/** How long an update check is reused before the API is asked again. */
-const UPDATE_CACHE_TTL_MS = 3_600_000;
-
-/*
- * Update state, cached.
- *
- * The GitHub API is rate-limited unauthenticated and a registry query costs a
- * round trip from every node, so results are held for an hour unless a refresh
- * is asked for explicitly. `fetchedAt` is a monotonic reading while the
- * payload's own `checkedAt` stays a wall-clock instant for display: the TTL
- * counts elapsed time, and measured against the wall clock a step forward
- * expires the cache on every request in a burst, which is the request storm
- * the cache exists to prevent.
- */
-let updateCache: { fetchedAt: number; data: unknown } | null = null;
-/** The check currently running, so concurrent refreshes share one round of queries. */
-let updateInFlight: Promise<unknown> | null = null;
-
-function updateState(force: boolean): Promise<unknown> {
-  if (!force && updateCache && performance.now() - updateCache.fetchedAt < UPDATE_CACHE_TTL_MS) {
-    return Promise.resolve(updateCache.data);
-  }
-  /*
-   * Every check costs a registry query per node, and a refresh is one click
-   * away from being several at once: two dashboards opening together, a
-   * double click, a client retrying. An in-progress check is joined rather
-   * than started again, which is also what stops two refreshes from writing
-   * the cache with two different answers.
-   */
-  if (updateInFlight) return updateInFlight;
-
-  updateInFlight = (async () => {
-    const sparktop = await checkSparktopUpdate();
-
-    // Image checks touch each node, so only ask about running containers, and
-    // only once per distinct image.
-    const images: unknown[] = [];
-    for (const node of latest?.nodes ?? []) {
-      if (node.status !== "online") continue;
-      const collector = monitor.collector(node.id);
-      if (!collector) continue;
-      const seen = new Set<string>();
-      for (const c of node.docker.containers) {
-        if (c.state !== "running" || seen.has(c.image)) continue;
-        seen.add(c.image);
-        try {
-          images.push(await collector.withClient((cl) => checkImageUpdate(cl, node.id, c.name, c.image)));
-        } catch (e) {
-          // One unreachable registry must not hide the image state of every other
-          // node, so the failure travels in the response. The log is what makes it
-          // findable later: the response is read once and forgotten.
-          log.warn("image update check failed", { node: node.id, container: c.name, image: c.image, ...errorFields(e) });
-          images.push({
-            nodeId: node.id, container: c.name, image: c.image,
-            localDigest: null, remoteDigest: null, updateAvailable: false, error: (e as Error).message,
-          });
-        }
-      }
-    }
-
-    const data = { sparktop, images, checkedAt: Date.now() };
-    updateCache = { fetchedAt: performance.now(), data };
-    return data;
-  })().finally(() => {
-    updateInFlight = null;
-  });
-  return updateInFlight;
 }
 
 const shutdown = (signal: string): void => {

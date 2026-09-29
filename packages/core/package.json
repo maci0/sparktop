@@ -9,8 +9,7 @@
       "browser": "./src/client.ts",
       "default": "./src/index.ts"
     },
-    "./client": "./src/client.ts",
-    "./*": "./src/*"
+    "./client": "./src/client.ts"
   },
   "dependencies": {
     "ssh2": "^1.17.0"

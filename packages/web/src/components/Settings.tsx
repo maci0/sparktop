@@ -7,7 +7,7 @@ import type { ClusterSnapshot, PublicNodeConfig } from "@sparktop/core";
 import { SECTIONS, type useLayout } from "../lib/useLayout";
 import { useModalFocus } from "../lib/useModalFocus";
 import { SegmentedControl } from "./primitives";
-import { UpdatePanel } from "./RunsView";
+import { UpdatePanel } from "./UpdatePanel";
 import type { ThemeChoice } from "../lib/theme";
 
 interface Props {

@@ -1,4 +1,5 @@
 import type { EngineId } from "./inference.ts";
+import type { ImageUpdate, SparktopUpdate } from "./updates.ts";
 import type { SparkVariantId } from "./variants.ts";
 
 /**
@@ -619,6 +620,18 @@ export type ServerMessage =
   | { type: "history"; data: HistoryPayload }
   | { type: "config"; data: { nodes: PublicNodeConfig[]; fastIntervalMs: number; slowIntervalMs: number } }
   | { type: "error"; message: string };
+
+export type ClientMessage =
+  | { type: "subscribe" }
+  | { type: "getHistory" };
+
+/** Body of `GET /api/updates`, assembled by the server from both read-only checks. */
+export interface UpdatePayload {
+  sparktop: SparktopUpdate;
+  images: ImageUpdate[];
+  /** Wall-clock instant the checks completed, for display. */
+  checkedAt: number;
+}
 
 /** NodeConfig with all secret material stripped, safe to send to clients. */
 export interface PublicNodeConfig {
