@@ -6,14 +6,32 @@ import { useTheme } from "./lib/theme";
 import { SECTIONS, useLayout, type SectionId } from "./lib/useLayout";
 import { Badge, Card, DensityContext, LegendItem, Meter, utilTone } from "./components/primitives";
 import { Sortable } from "./components/Sortable";
-import { Settings } from "./components/Settings";
-import { Setup } from "./components/Setup";
-import { FabricView } from "./components/FabricView";
-import { InferenceView } from "./components/InferenceView";
-import { ControlsView } from "./components/ControlsView";
-import { RunsView } from "./components/RunsView";
 import { NodeCard } from "./components/NodeCard";
-import { TimeChart, type ChartSeries } from "./components/TimeChart";
+import { lazyView } from "./components/lazy";
+import { TimeChart } from "./components/TimeChartLazy";
+import type { ChartSeries } from "./components/TimeChart";
+
+/*
+ * Everything below the node cards renders only once a snapshot has arrived over
+ * the WebSocket, so its code is fetched when it is first needed rather than in
+ * the entry bundle the shell waits on. NodeCard stays eager: it is the top of
+ * the page, and the shell behind it is one header and one waiting card.
+ */
+const Settings = lazyView(async () => ({ default: (await import("./components/Settings")).Settings }), "settings");
+const Setup = lazyView(async () => ({ default: (await import("./components/Setup")).Setup }), "onboarding");
+const FabricView = lazyView(
+  async () => ({ default: (await import("./components/FabricView")).FabricView }),
+  "interconnect",
+);
+const InferenceView = lazyView(
+  async () => ({ default: (await import("./components/InferenceView")).InferenceView }),
+  "inference",
+);
+const ControlsView = lazyView(
+  async () => ({ default: (await import("./components/ControlsView")).ControlsView }),
+  "controls",
+);
+const RunsView = lazyView(async () => ({ default: (await import("./components/RunsView")).RunsView }), "run history");
 
 export default function App() {
   const { snapshot, history, nodes: nodeConfigs, conn, staleMs, intervals, refreshConfig } = useCluster();
@@ -116,20 +134,24 @@ export default function App() {
             fault appearing or clearing never moves the dashboard underneath. */}
         {snapshot && snapshot.warnings.length > 0 && <AlertToasts warnings={snapshot.warnings} />}
 
-        <Settings
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          layout={layout}
-          theme={choice}
-          onTheme={setChoice}
-          snap={snapshot}
-          nodes={nodeConfigs}
-          intervals={intervals}
-          onAddNode={() => {
-            setSettingsOpen(false);
-            setAddingNode(true);
-          }}
-        />
+        {/* Mounted only while it is open, so its chunk is fetched when the
+            panel is asked for rather than with the shell. */}
+        {settingsOpen && (
+          <Settings
+            open
+            onClose={() => setSettingsOpen(false)}
+            layout={layout}
+            theme={choice}
+            onTheme={setChoice}
+            snap={snapshot}
+            nodes={nodeConfigs}
+            intervals={intervals}
+            onAddNode={() => {
+              setSettingsOpen(false);
+              setAddingNode(true);
+            }}
+          />
+        )}
       </div>
     </DensityContext.Provider>
   );

@@ -10,7 +10,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { ClusterSnapshot, FabricLink } from "@sparktop/core";
 import { fmtBytes, fmtGbps } from "@sparktop/core";
 import { Badge, Card, LegendItem, Meter } from "./primitives";
-import { TimeChart, type ChartSeries } from "./TimeChart";
+import { TimeChart } from "./TimeChartLazy";
+import type { ChartSeries } from "./TimeChart";
 import { variantPhoto } from "./VariantIcon";
 import type { HistoryPayload } from "@sparktop/core";
 

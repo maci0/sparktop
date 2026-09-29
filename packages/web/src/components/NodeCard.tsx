@@ -20,7 +20,7 @@ import {
   shortImage,
 } from "@sparktop/core";
 import { Badge, Card, CoreStrip, Meter, Stat, StatusDot, tempTone, utilTone } from "./primitives";
-import { TimeChart } from "./TimeChart";
+import { TimeChart } from "./TimeChartLazy";
 import { VariantIcon } from "./VariantIcon";
 
 export function NodeCard({

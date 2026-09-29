@@ -19,7 +19,7 @@ export interface ChartSeries {
   values: (number | null)[];
 }
 
-interface Props {
+export interface TimeChartProps {
   /** Unix ms timestamps, shared by every series. */
   ts: number[];
   series: ChartSeries[];
@@ -64,7 +64,7 @@ export function TimeChart({
   minRange = 1,
   fill = false,
   themeKey,
-}: Props) {
+}: TimeChartProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const fmtRef = useRef(format);

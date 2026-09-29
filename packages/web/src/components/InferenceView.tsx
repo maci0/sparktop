@@ -10,7 +10,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { HistoryPayload, InferenceEndpoint, NodeSnapshot } from "@sparktop/core";
 import { Badge, Card, LegendItem, Meter, SegmentedControl, Stat, utilTone } from "./primitives";
-import { TimeChart, type ChartSeries } from "./TimeChart";
+import { TimeChart } from "./TimeChartLazy";
+import type { ChartSeries } from "./TimeChart";
 
 interface Props {
   nodes: NodeSnapshot[];
