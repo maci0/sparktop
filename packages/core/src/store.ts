@@ -71,7 +71,9 @@ export interface SamplePoint {
 }
 
 export function storePath(): string {
-  return resolve(process.env.SPARKTOP_DATA ?? join(process.cwd(), "data", "sparktop.db"));
+  // An empty value is a blank line in a compose file, not a path: resolving ""
+  // yields the working directory, which SQLite then refuses as a database.
+  return resolve(process.env.SPARKTOP_DATA?.trim() || join(process.cwd(), "data", "sparktop.db"));
 }
 
 export class HistoryDb {

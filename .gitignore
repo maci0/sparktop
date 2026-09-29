@@ -24,3 +24,6 @@ coverage/
 
 # Staging folder for variant chassis captures (scripts/save-variants.ps1)
 .variant-staging/
+
+# Scratch space for one-off captures and experiments
+.scratch/

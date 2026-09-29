@@ -68,9 +68,20 @@ export class InvalidTargetError extends Error {
  * startup when controls are live on an interface that is not loopback and no
  * token is set, since that combination lets anyone on the network stop a
  * container.
+ *
+ * Only the documented spellings count, and anything else is an error rather
+ * than "controls on": a variable that was meant to disable them and was not
+ * recognised leaves them live, which is the half of the mistake that hurts.
  */
+const DISABLED_BY = new Set(["1", "true", "yes", "on"]);
+const ENABLED_BY = new Set(["0", "false", "no", "off"]);
+
 export function controlEnabled(): boolean {
-  return process.env.SPARKTOP_DISABLE_CONTROL !== "1";
+  const raw = process.env.SPARKTOP_DISABLE_CONTROL?.trim().toLowerCase();
+  if (raw === undefined || raw === "") return true;
+  if (DISABLED_BY.has(raw)) return false;
+  if (ENABLED_BY.has(raw)) return true;
+  throw new Error(`SPARKTOP_DISABLE_CONTROL must be 1 or 0, got ${JSON.stringify(raw)}`);
 }
 
 export function assertContainer(id: string): string {

@@ -505,8 +505,8 @@ current by its own timeline.
 | Variable | Default | Meaning |
 |---|---|---|
 | `SPARKTOP_DATA` | `./data/sparktop.db` | Database path, or `off` to keep the server stateless |
-| `SPARKTOP_RETENTION_DAYS` | `30` | How long to keep runs and samples |
-| `SPARKTOP_SAMPLE_MS` | `60000` | Sampling interval for stored throughput |
+| `SPARKTOP_RETENTION_DAYS` | `30` | How long to keep runs and samples, 1 to 3650 |
+| `SPARKTOP_SAMPLE_MS` | `60000` | Sampling interval for stored throughput, at least 1000 |
 
 ## Updates
 
@@ -573,17 +573,27 @@ Everything is optional; nodes can also be managed at runtime through the API or 
 |---|---|---|
 | `SPARKTOP_NODES` | — | `user@host[:port],user@host` |
 | `SPARKTOP_SSH_KEY` | — | Private key for those nodes |
+| `SPARKTOP_SSH_USER` | `root` | Username for entries with no `user@` prefix |
 | `SPARKTOP_SSH_PASSWORD` | — | Password auth (needs `SPARKTOP_SECRET`) |
 | `SPARKTOP_SECRET` | — | Key for encrypting stored credentials |
 | `SPARKTOP_TOKEN` | — | If set, API and WebSocket require this bearer token |
-| `SPARKTOP_DISABLE_CONTROL` | — | `1` refuses container start/stop/restart and image swaps |
+| `SPARKTOP_DISABLE_CONTROL` | `0` | `1` refuses container start/stop/restart and image swaps |
 | `SPARKTOP_COMMIT` | from git | Commit this build came from. Set as a Docker build arg, since `.git` is not in the image |
-| `SPARKTOP_PORT` | `5757` | Listen port |
+| `SPARKTOP_REPO` | `metaspartan/sparktop` | Repository the update check compares against |
+| `SPARKTOP_PORT` | `5757` | Listen port, 1 to 65535 |
 | `SPARKTOP_HOST` | `0.0.0.0` | Bind address |
 | `SPARKTOP_CONFIG` | `./config/nodes.json` | Node registry path |
-| `SPARKTOP_FAST_MS` | `5000` | Fast tier interval |
-| `SPARKTOP_SLOW_MS` | `30000` | Slow tier interval |
+| `SPARKTOP_WEB_ROOT` | `packages/web/dist` | Built web UI to serve |
+| `SPARKTOP_FAST_MS` | `5000` | Fast tier interval in ms, at least 250 |
+| `SPARKTOP_SLOW_MS` | `30000` | Slow tier interval in ms, at least 1000 and above the fast tier |
 | `NO_COLOR` | — | Disable TUI colour |
+
+Every numeric variable is checked where it is read: a value that is not a whole
+number, or one outside the range above, stops the server at startup naming the
+variable. The same checks run over `SPARKTOP_CONFIG`, and a fast tier at or
+above the slow one is refused rather than silently running the cheap checks as
+often as the expensive ones. An unset variable and one set to empty mean the
+same thing: use the default.
 
 ### Security
 

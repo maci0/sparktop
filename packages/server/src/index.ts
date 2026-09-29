@@ -19,7 +19,10 @@ import {
   checkSparktopUpdate,
   buildNodeConfig,
   configPath,
+  envInt,
   loadConfig,
+  MIN_FAST_INTERVAL_MS,
+  MIN_SLOW_INTERVAL_MS,
   nodesFromEnv,
   nodeIdentity,
   safeEqual,
@@ -27,19 +30,23 @@ import {
   applyImageSwap,
   containerAction,
   controlEnabled,
+  DEFAULT_RETENTION_DAYS,
+  DEFAULT_SAMPLE_INTERVAL_MS,
   listImages,
   planImageSwap,
   pullImage,
   saveConfig,
+  storePath,
   testNodeConnection,
   toPublicNode,
+  validateConfig,
   type AppConfig,
   type ClusterSnapshot,
   type NodeInput,
   type ServerMessage,
 } from "@sparktop/core";
 
-const PORT = Number(process.env.SPARKTOP_PORT ?? 5757);
+const PORT = envInt("SPARKTOP_PORT", { fallback: 5757, min: 1, max: 65_535 });
 const HOST = process.env.SPARKTOP_HOST ?? "0.0.0.0";
 /** When set, all API and WebSocket access requires this bearer token. */
 const API_TOKEN = process.env.SPARKTOP_TOKEN ?? "";
@@ -76,22 +83,13 @@ if (envNodes.length) {
   config.nodes = config.nodes.filter((n) => !envHosts.has(`${n.username}@${n.host}:${n.port}`)).concat(envNodes);
 }
 
-/**
- * Take an interval from the environment only when it is one.
- *
- * `Number()` on a typo gives NaN, and `setTimeout(NaN)` fires on every tick, so
- * a misspelled interval would turn the collector into a tight loop against every
- * node. Anything that is not a positive finite number leaves the default alone.
- */
-const intervalFromEnv = (name: string, fallback: number): number => {
-  const raw = process.env[name];
-  if (!raw) return fallback;
-  const ms = Number(raw);
-  return Number.isFinite(ms) && ms > 0 ? ms : fallback;
-};
-
-config.fastIntervalMs = intervalFromEnv("SPARKTOP_FAST_MS", config.fastIntervalMs);
-config.slowIntervalMs = intervalFromEnv("SPARKTOP_SLOW_MS", config.slowIntervalMs);
+const envFastMs = envInt("SPARKTOP_FAST_MS", { min: MIN_FAST_INTERVAL_MS });
+const envSlowMs = envInt("SPARKTOP_SLOW_MS", { min: MIN_SLOW_INTERVAL_MS });
+if (envFastMs !== undefined) config.fastIntervalMs = envFastMs;
+if (envSlowMs !== undefined) config.slowIntervalMs = envSlowMs;
+// Catches the combination rather than either value: a fast tier at or above the
+// slow one runs the cheap checks as often as the expensive ones.
+validateConfig(config, "config:");
 
 const history = new HistoryStore(config.historySize);
 const monitor = new ClusterMonitor(config);
@@ -103,14 +101,16 @@ const monitor = new ClusterMonitor(config);
  * sessions and downsampled throughput. Disabled with SPARKTOP_DATA=off for
  * deployments that would rather keep the container stateless.
  */
+const retentionDays = envInt("SPARKTOP_RETENTION_DAYS", { min: 1, max: 3650 });
+const sampleIntervalMs = envInt("SPARKTOP_SAMPLE_MS", { min: 1_000, max: 3_600_000 });
+/* `off` is a sentinel, anything else is the database path. */
+const dataSetting = (process.env.SPARKTOP_DATA ?? "").trim();
 const durable =
-  process.env.SPARKTOP_DATA === "off"
+  dataSetting.toLowerCase() === "off"
     ? null
-    : new HistoryDb(undefined, {
-        ...(process.env.SPARKTOP_RETENTION_DAYS
-          ? { retentionDays: Number(process.env.SPARKTOP_RETENTION_DAYS) }
-          : {}),
-        ...(process.env.SPARKTOP_SAMPLE_MS ? { sampleIntervalMs: Number(process.env.SPARKTOP_SAMPLE_MS) } : {}),
+    : new HistoryDb(dataSetting || undefined, {
+        ...(retentionDays !== undefined ? { retentionDays } : {}),
+        ...(sampleIntervalMs !== undefined ? { sampleIntervalMs } : {}),
       });
 
 let latest: ClusterSnapshot | null = null;
@@ -649,6 +649,16 @@ process.on("SIGTERM", shutdown);
 console.log(`sparktop server listening on http://${HOST}:${PORT}`);
 console.log(`  config:  ${cfgPath}`);
 console.log(`  nodes:   ${config.nodes.length} (${config.nodes.map((n) => n.host).join(", ") || "none configured"})`);
+console.log(`  poll:    fast ${config.fastIntervalMs}ms, slow ${config.slowIntervalMs}ms, history ${config.historySize}`);
+console.log(
+  `  data:    ${
+    durable
+      ? `${storePath()} (sample ${sampleIntervalMs ?? DEFAULT_SAMPLE_INTERVAL_MS}ms, retention ${
+          retentionDays ?? DEFAULT_RETENTION_DAYS
+        }d)`
+      : "disabled (SPARKTOP_DATA=off)"
+  }`
+);
 console.log(`  web ui:  ${existsSync(WEB_ROOT) ? WEB_ROOT : "not built (run: bun run build:web)"}`);
 if (!API_TOKEN) console.log("  auth:    disabled (set SPARKTOP_TOKEN to require a bearer token)");
 console.log(

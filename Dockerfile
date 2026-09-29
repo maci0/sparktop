@@ -46,6 +46,7 @@ ENV NODE_ENV=production \
     SPARKTOP_PORT=5757 \
     SPARKTOP_HOST=0.0.0.0 \
     SPARKTOP_CONFIG=/config/nodes.json \
+    SPARKTOP_DATA=/data/sparktop.db \
     SPARKTOP_WEB_ROOT=/app/packages/web/dist
 
 # Runtime needs only production dependencies.
@@ -68,7 +69,10 @@ COPY --from=build /app/packages/tui/src packages/tui/src
 COPY --from=build /app/packages/web/dist packages/web/dist
 COPY tsconfig.json ./
 
-RUN mkdir -p /config && chown -R sparktop:sparktop /config /app
+# /data is where the history database goes. The container runs read-only, so a
+# volume has to be mounted there; creating it here with the right owner is what
+# lets an otherwise-empty named volume be writable on first use.
+RUN mkdir -p /config /data && chown -R sparktop:sparktop /config /data /app
 
 USER sparktop
 EXPOSE 5757

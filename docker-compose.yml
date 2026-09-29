@@ -26,15 +26,28 @@ services:
       # through the API and leave this unset.
       SPARKTOP_NODES: "${SPARKTOP_NODES:-}"
       SPARKTOP_SSH_KEY: "${SPARKTOP_SSH_KEY:-/config/id_ed25519}"
+      SPARKTOP_SSH_USER: "${SPARKTOP_SSH_USER:-root}"
       # Required only when storing passwords rather than keys.
       SPARKTOP_SECRET: "${SPARKTOP_SECRET:-}"
       # Optional bearer token protecting the API and WebSocket.
       SPARKTOP_TOKEN: "${SPARKTOP_TOKEN:-}"
-      SPARKTOP_FAST_MS: "${SPARKTOP_FAST_MS:-1000}"
-      SPARKTOP_SLOW_MS: "${SPARKTOP_SLOW_MS:-10000}"
+      # Set to 1 where the dashboard is visible to people who should only read it.
+      SPARKTOP_DISABLE_CONTROL: "${SPARKTOP_DISABLE_CONTROL:-0}"
+      # Poll intervals. Left empty, the server's own defaults apply: 5000 and
+      # 30000. The fast tier interrupts a node that is serving a model, so
+      # setting 1000 to "be more responsive" costs more than it reports.
+      SPARKTOP_FAST_MS: "${SPARKTOP_FAST_MS:-}"
+      SPARKTOP_SLOW_MS: "${SPARKTOP_SLOW_MS:-}"
+      # Durable history. A named volume keeps the database across restarts
+      # without the host-uid mismatch a bind mount would hit, and "off" turns
+      # the database off entirely.
+      SPARKTOP_DATA: "${SPARKTOP_DATA:-/data/sparktop.db}"
+      SPARKTOP_RETENTION_DAYS: "${SPARKTOP_RETENTION_DAYS:-}"
+      SPARKTOP_SAMPLE_MS: "${SPARKTOP_SAMPLE_MS:-}"
     volumes:
       # Node registry and SSH key. Keys are read-only to the container.
       - ./config:/config
+      - sparktop-data:/data
     healthcheck:
       test:
         - CMD
@@ -53,3 +66,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+volumes:
+  # The history database. Created from the image's /data, so it belongs to the
+  # non-root user the server runs as.
+  sparktop-data:
