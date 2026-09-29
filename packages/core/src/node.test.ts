@@ -9,46 +9,77 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectConfig } from "ssh2";
+import type { Client } from "ssh2";
 import { NodeCollector, readPrivateKey } from "./node.ts";
+import { systemClock } from "./clock.ts";
+import type { NodeConfig, NodeStatus } from "./types.ts";
 import type { NodeSession, NodeTransport } from "./transport.ts";
-import type { NodeConfig } from "./types.ts";
 
-/** A session that comes up instantly and fails every command. */
-class DeadTransport implements NodeTransport {
-  connect(_auth: ConnectConfig): NodeSession {
-    const listeners: Record<string, ((...args: never[]) => void)[]> = {};
-    process.nextTick(() => {
-      for (const l of listeners.ready ?? []) l();
-    });
-    return {
-      on(event: "ready" | "error" | "close", listener: (...args: never[]) => void): void {
-        (listeners[event] ??= []).push(listener);
-      },
-      exec: () => Promise.reject(new Error("All configured authentication methods failed")),
-      withControl: () => Promise.reject(new Error("no control channel")),
-      end: (): void => {
-        for (const l of listeners.close ?? []) l();
-      },
-    };
+/** The reason an ssh2 session reports when the node refuses every credential. */
+const AUTH_FAILED = "All configured authentication methods failed";
+
+/** A session that connects instantly and fails every command. */
+class DeadSession extends EventEmitter {
+  exec(): Promise<string> {
+    return Promise.reject(new Error(AUTH_FAILED));
+  }
+  withControl<T>(): Promise<T> {
+    return Promise.reject(new Error(AUTH_FAILED));
+  }
+  end(): void {}
+}
+
+/**
+ * A session whose fast probe answers and whose slow probe fails.
+ *
+ * The slow tier owns the inventory (host, fabric, inference endpoints) while
+ * the fast tier owns the numbers, so a slow probe that fails has to leave an
+ * online node serving stale inventory rather than take the node down. A client
+ * that fails everything cannot show that: the fast failure would take the node
+ * to `error` and the status change under test would never happen.
+ */
+class FastOnlySession extends EventEmitter {
+  exec(script: string): Promise<string> {
+    if (script.includes("S host")) return Promise.reject(new Error("probe script exited 2"));
+    return Promise.resolve("");
+  }
+  withControl<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+    return fn({} as unknown as Client);
+  }
+  end(): void {}
+}
+
+class FastOnlyTransport implements NodeTransport {
+  connect(): NodeSession {
+    const session = new FastOnlySession();
+    process.nextTick(() => session.emit("ready"));
+    return session;
   }
 }
 
 const started: NodeCollector[] = [];
 let dir: string;
+let priorSecret: string | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "sparktop-key-"));
   writeFileSync(join(dir, "id_ed25519"), "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+  // encryptSecret needs one, and a developer or CI runner that happens to
+  // export it should not be the only reason these tests run.
+  priorSecret = process.env.SPARKTOP_SECRET;
+  process.env.SPARKTOP_SECRET = "0".repeat(64);
 });
 
 afterEach(() => {
   for (const c of started) c.stop();
   started.length = 0;
   rmSync(dir, { recursive: true, force: true });
+  if (priorSecret === undefined) delete process.env.SPARKTOP_SECRET;
+  else process.env.SPARKTOP_SECRET = priorSecret;
 });
 
 /*
@@ -57,7 +88,7 @@ afterEach(() => {
  * this file depend on SPARKTOP_SECRET being set by whichever test file happened
  * to run first.
  */
-function collector(): NodeCollector {
+function collector(transport: NodeTransport): NodeCollector {
   const cfg: NodeConfig = {
     id: "n1",
     host: "10.0.0.11",
@@ -67,21 +98,30 @@ function collector(): NodeCollector {
     addedAt: Date.now(),
     privateKeyPath: join(dir, "id_ed25519"),
   };
-  const c = new NodeCollector(cfg, { fastMs: 60_000, slowMs: 60_000 }, undefined, new DeadTransport());
+  const c = new NodeCollector(cfg, { fastMs: 60_000, slowMs: 60_000 }, systemClock, transport);
   started.push(c);
   return c;
 }
 
+/** Every command on the node fails, the way a bad credential does. */
+const deadTransport: NodeTransport = {
+  connect(): NodeSession {
+    const session = new DeadSession();
+    process.nextTick(() => session.emit("ready"));
+    return session;
+  },
+};
+
 describe("slow poll failures", () => {
   test("report the reason instead of being discarded", async () => {
-    const c = collector();
+    const c = collector(deadTransport);
     const reported = new Promise<string>((resolve) => c.once("slowPoll", (e) => resolve(e)));
     c.start();
-    expect(await reported).toContain("All configured authentication methods failed");
+    expect(await reported).toContain(AUTH_FAILED);
   });
 
   test("are reported once per poll, not once per node", async () => {
-    const c = collector();
+    const c = collector(deadTransport);
     let calls = 0;
     c.on("slowPoll", () => calls++);
     c.start();
@@ -90,15 +130,20 @@ describe("slow poll failures", () => {
   });
 
   test("leave the node connected, so only the report changes", async () => {
-    const c = collector();
+    const c = collector(new FastOnlyTransport());
+    const statuses: NodeStatus[] = [];
     let calls = 0;
+    c.on("status", (s: NodeStatus) => statuses.push(s));
     c.on("slowPoll", () => calls++);
     c.start();
     await new Promise((r) => setTimeout(r, 50));
-    // The fast tier failed too and took the node to `error`, which was already
-    // reported; the slow tier's failure adds a line rather than a second
-    // status change per poll.
     expect(calls).toBe(1);
+    // `online` is the only status the node ever took: the slow tier reported
+    // the failure without taking the node down, and the fast tier, which
+    // succeeded, left it alone.
+    expect(statuses).toEqual(["connecting", "online"]);
+    // The connection is still usable, which is what "still connected" means.
+    await expect(c.withClient(async () => "ran")).resolves.toBe("ran");
   });
 });
 

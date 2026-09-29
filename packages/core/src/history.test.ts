@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { HistoryStore, historySample } from "./history.ts";
-import type { ClusterSnapshot, NodeSnapshot } from "./types.ts";
+import type { ClusterSnapshot, InferenceEndpoint, NodeSnapshot } from "./types.ts";
 
 function node(id: string, status: NodeSnapshot["status"] = "online"): NodeSnapshot {
   return {
@@ -54,10 +54,28 @@ function snapshotWithEndpoint(over: Record<string, unknown>): ClusterSnapshot {
       perRequestDecodeTokensPerSec: null, e2eLatencyMs: null, queueLatencyMs: null,
       prefillMs: null, decodeMs: null,
       ...over,
-    } as never,
+    } as InferenceEndpoint,
   ];
-  return snap([n], 1000);
+  const out = snap([n], 1000);
+  // Totals the way ClusterMonitor builds them, since the cluster series are read
+  // off them rather than off the endpoints. A fixture that left them at zero
+  // made the cluster series assert nothing.
+  const reachable = n.inference.filter((e) => e.reachable);
+  out.totals = {
+    ...out.totals,
+    inferenceEndpoints: reachable.length,
+    tokensPerSec: sum(reachable.map((e) => e.decodeTokensPerSec)),
+    promptTokensPerSec: sum(reachable.map((e) => e.prefillTokensPerSec)),
+    promptComputedTokensPerSec: sum(reachable.map((e) => e.prefillComputedTokensPerSec ?? e.prefillTokensPerSec)),
+    generationTokensTotal: sum(reachable.map((e) => e.generationTokensTotal)),
+    promptTokensTotal: sum(reachable.map((e) => e.promptTokensTotal)),
+    cachedPromptTokensTotal: sum(reachable.map((e) => e.cachedPromptTokensTotal)),
+  };
+  return out;
 }
+
+/** A total across endpoints, counting an unknown rate as zero, as the monitor does. */
+const sum = (values: (number | null)[]): number => values.reduce<number>((a, v) => a + (v ?? 0), 0);
 
 /** Every series is the same length as the timeline. */
 function expectAligned(store: HistoryStore): number {
@@ -116,7 +134,9 @@ describe("HistoryStore", () => {
 
     s.prune(new Set(["a"]));
     expect(s.payload().series["b:cpu"]).toBeUndefined();
-    expect(s.payload().series["a:cpu"]).toBeDefined();
+    // The survivor keeps its values, not merely its key: pruning one node must
+    // not shift the other's samples onto the wrong index.
+    expect(s.payload().series["a:cpu"]).toEqual([50, 50]);
   });
 });
 
@@ -154,9 +174,14 @@ describe("inference series", () => {
   });
 
   test("carries cluster totals so a chart need not sum endpoints", () => {
+    /*
+     * The values, not just the keys: `toBeDefined` is true for the NaN gap this
+     * file records elsewhere, so a total that was never computed would pass a
+     * presence check and plot as a line that does not exist.
+     */
     const row = historySample(snapshotWithEndpoint({}));
-    expect(row["cluster:tokensOut"]).toBeDefined();
-    expect(row["cluster:tokensIn"]).toBeDefined();
-    expect(row["cluster:tokensComputed"]).toBeDefined();
+    expect(row["cluster:tokensOut"]).toBe(40);
+    expect(row["cluster:tokensIn"]).toBe(5000);
+    expect(row["cluster:tokensComputed"]).toBe(130);
   });
 });

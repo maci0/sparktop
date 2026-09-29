@@ -45,6 +45,12 @@ interface Duration {
   hist: Histogram;
 }
 
+/** A labelled running total, as Prometheus exports it. */
+interface Counter {
+  key: string;
+  count: number;
+}
+
 const newHistogram = (): Histogram => ({ counts: BUCKETS_SEC.map(() => 0), sum: 0, count: 0 });
 
 /**

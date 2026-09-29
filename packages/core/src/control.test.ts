@@ -49,7 +49,7 @@ describe("run", () => {
       process.nextTick(() => ch.emit("error", new Error("read ECONNRESET")));
       cb(null, ch);
     });
-    expect(run(client, "docker stop web", 5_000)).rejects.toThrow("ECONNRESET");
+    await expect(run(client, "docker stop web", 5_000)).rejects.toThrow("ECONNRESET");
   });
 
   test("a timeout closes the channel so the remote command stops", async () => {
@@ -95,7 +95,7 @@ describe("listImages", () => {
     const client = fakeClient(
       replies({ "docker images": { code: 125, stderr: "Cannot connect to the Docker daemon" } })
     );
-    expect(listImages(client)).rejects.toThrow("Cannot connect to the Docker daemon");
+    await expect(listImages(client)).rejects.toThrow("Cannot connect to the Docker daemon");
   });
 });
 
@@ -119,7 +119,7 @@ describe("inspectContainer", () => {
     // managed, and it would plan a manual recreate on the strength of a
     // response nobody could parse.
     const client = fakeClient(replies({ "docker inspect": { code: 0, stdout: "permission denied\n" } }));
-    expect(inspectContainer(client, "web")).rejects.toThrow("not JSON");
+    await expect(inspectContainer(client, "web")).rejects.toThrow("not JSON");
   });
 });
 
@@ -140,6 +140,6 @@ describe("planImageSwap", () => {
 
   test("a failed inspect stops the plan instead of downgrading it", async () => {
     const client = fakeClient(replies({ "docker inspect": { code: 1, stderr: "Cannot connect to the Docker daemon" } }));
-    expect(planImageSwap(client, "web", "ghcr.io/m/vllm:0.2")).rejects.toThrow("Docker daemon");
+    await expect(planImageSwap(client, "web", "ghcr.io/m/vllm:0.2")).rejects.toThrow("Docker daemon");
   });
 });

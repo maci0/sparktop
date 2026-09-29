@@ -143,16 +143,17 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
         settle(() => reject(new Error(`Command failed: ${command} (${e.message})`)));
       });
       stream.on("close", () => {
-        clearTimeout(timer);
-        stdout += outDecoder.end();
-        stderr += errDecoder.end();
-        resolve({
-          ok: exitCode === 0,
-          command,
-          stdout: stdout.trim(),
-          stderr: stderr.trim(),
-          exitCode,
-          dryRun: false,
+        settle(() => {
+          stdout += outDecoder.end();
+          stderr += errDecoder.end();
+          resolve({
+            ok: exitCode === 0,
+            command,
+            stdout: stdout.trim(),
+            stderr: stderr.trim(),
+            exitCode,
+            dryRun: false,
+          });
         });
       });
     });
