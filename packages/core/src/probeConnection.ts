@@ -10,6 +10,7 @@
 import { readFile } from "node:fs/promises";
 import { Client, type ConnectConfig } from "ssh2";
 import { RS } from "./probe.ts";
+import { streamDecoder } from "./decode.ts";
 import { hostKeyVerifier } from "./hostKeys.ts";
 import { splitSections } from "./parse.ts";
 import type { NodeInput } from "./config.ts";
@@ -108,8 +109,9 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
     client.on("ready", () => {
       client.exec(CHECK, (execErr, stream) => {
         if (execErr) return finish({ ok: false, error: execErr.message });
+        const decoder = streamDecoder();
         let out = "";
-        stream.on("data", (d: Buffer) => (out += d.toString()));
+        stream.on("data", (d: Buffer) => (out += decoder.push(d)));
         stream.stderr.resume();
         // A connection dropped with the check in flight arrives here. With no
         // listener Node throws it, taking the server down over a one-shot
@@ -117,7 +119,7 @@ export async function testNodeConnection(input: NodeInput, timeoutMs = 15_000): 
         // correctly had the rejection just been allowed to happen.
         stream.on("error", (e: Error) => finish({ ok: false, error: `Probe failed: ${e.message}` }));
         stream.on("close", () => {
-          const s = splitSections(out);
+          const s = splitSections(out + decoder.end());
           const hostLines = (s.host ?? "").split("\n").map((x) => x.trim());
           const gpu = (s.gpu ?? "").trim().split("\n")[0] ?? "";
           const product = hostLines[3] ?? "";

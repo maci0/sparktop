@@ -382,6 +382,23 @@ async function readBody<T>(req: Request): Promise<{ ok: true; value: T } | { ok:
   }
 }
 
+/**
+ * One percent-decoded path segment, or null when the escape is malformed.
+ *
+ * `decodeURIComponent` throws a URIError on a truncated or non-hex escape,
+ * and a bad request that arrives as an exception here is a 500 naming an
+ * internal error rather than the 400 the caller wrote. Decoded exactly once:
+ * the segment arrives still percent-encoded, so a second pass would turn
+ * `%2520` into a space.
+ */
+function decodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Request instrumentation
 // ---------------------------------------------------------------------------
@@ -804,7 +821,8 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
 
     const ctrl = /^\/api\/nodes\/([^/]+)\/(images|container|swap)$/.exec(pathname);
     if (ctrl?.[1] && ctrl[2]) {
-      const nodeId = decodeURIComponent(ctrl[1]);
+      const nodeId = decodeSegment(ctrl[1]!);
+      if (nodeId === null) return err("Bad request", 400);
       const collector = monitor.collector(nodeId);
       if (!collector) return err("No such node", 404);
 
@@ -906,7 +924,8 @@ async function handle(req: Request, srv: Bun.Server<SocketData>, requestIdValue:
 
     const nodeMatch = /^\/api\/nodes\/([^/]+)$/.exec(pathname);
     if (nodeMatch?.[1]) {
-      const id = decodeURIComponent(nodeMatch[1]);
+      const id = decodeSegment(nodeMatch[1]!);
+      if (id === null) return err("Bad request", 400);
       if (req.method === "DELETE") {
         if (!monitor.removeNode(id)) return err("No such node", 404);
         await persist();

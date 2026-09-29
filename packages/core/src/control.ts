@@ -21,6 +21,7 @@
  */
 
 import type { Client } from "ssh2";
+import { streamDecoder } from "./decode.ts";
 
 export type ContainerAction = "start" | "stop" | "restart";
 
@@ -125,11 +126,13 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
     client.exec(command, (err, stream) => {
       if (err) return settle(() => reject(err));
       channel = stream;
+      const outDecoder = streamDecoder();
+      const errDecoder = streamDecoder();
       let stdout = "";
       let stderr = "";
       let exitCode: number | null = null;
-      stream.on("data", (d: Buffer) => (stdout += d.toString()));
-      stream.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+      stream.on("data", (d: Buffer) => (stdout += outDecoder.push(d)));
+      stream.stderr.on("data", (d: Buffer) => (stderr += errDecoder.push(d)));
       stream.on("exit", (code: number) => (exitCode = code));
       stream.on("error", (e: Error) => {
         clearTimeout(timer);
@@ -137,6 +140,8 @@ export function run(client: Client, command: string, timeoutMs = 120_000): Promi
       });
       stream.on("close", () => {
         clearTimeout(timer);
+        stdout += outDecoder.end();
+        stderr += errDecoder.end();
         resolve({
           ok: exitCode === 0,
           command,

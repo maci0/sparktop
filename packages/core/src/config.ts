@@ -187,7 +187,7 @@ function normalizeNode(n: Partial<NodeConfig>): NodeConfig {
   return {
     id: n.id ?? randomUUID(),
     ...(n.label !== undefined ? { label: n.label } : {}),
-    host: n.host ?? "",
+    host: normalizeHost(n.host ?? ""),
     port: checkPort(n.port ?? 22, n.host),
     username: n.username ?? "root",
     ...(n.privateKeyPath !== undefined ? { privateKeyPath: n.privateKeyPath } : {}),
@@ -244,6 +244,22 @@ export interface NodeInput {
 }
 
 /**
+ * The host as the network sees it.
+ *
+ * DNS names are case-insensitive and a fully qualified one may carry a
+ * trailing dot, so `Spark1.local`, `spark1.local` and `spark1.local.` are one
+ * machine. The registry's natural key folds both, or the same node is added
+ * three times and polled three times under three labels. The username is left
+ * alone: it is not folded by DNS, and POSIX account names are case-sensitive.
+ */
+export function normalizeHost(host: string): string {
+  const trimmed = host.trim();
+  const bare = trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
+  // An IPv6 literal is hex and colons, neither of which is case-folded.
+  return bare.includes(":") ? bare : bare.toLowerCase();
+}
+
+/**
  * The connection a node is reached over.
  *
  * The natural key of a node: two registry entries naming the same user, host
@@ -252,7 +268,7 @@ export interface NodeInput {
  * rather than a second one polling the same host.
  */
 export function nodeIdentity(n: Pick<NodeConfig, "host" | "port" | "username">): string {
-  return `${n.username}@${n.host}:${n.port ?? 22}`;
+  return `${n.username}@${normalizeHost(n.host)}:${n.port ?? 22}`;
 }
 
 /**
@@ -289,7 +305,7 @@ export function buildNodeConfig(input: NodeInput, id: string = randomUUID()): No
   return {
     id,
     ...(input.label ? { label: input.label } : {}),
-    host: input.host.trim(),
+    host: normalizeHost(input.host),
     port: checkPort(input.port ?? 22, input.host),
     username: input.username.trim(),
     ...(input.privateKeyPath ? { privateKeyPath: input.privateKeyPath } : {}),

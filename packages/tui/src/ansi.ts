@@ -86,7 +86,59 @@ export function tempTone(c: number | null): (s: string) => string {
 
 /** Length of a string with ANSI escapes removed, for layout maths. */
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
-export const visibleLength = (s: string): number => s.replace(ANSI_RE, "").length;
+
+/*
+ * Terminal cell width, which is not the number of code units, code points or
+ * characters the string has.
+ *
+ * A CJK ideograph, a Hangul syllable or an emoji takes two cells, and a
+ * combining mark, a variation selector or a zero-width joiner takes none. A
+ * name read off a node can carry any of them, so counting `String.length`
+ * (UTF-16 code units) makes an emoji count as two cells it does not occupy and
+ * a combining accent count as a cell of its own, and the layout drifts.
+ *
+ * The wide ranges below are the East Asian Wide and Fullwidth blocks plus the
+ * emoji planes, which is the set a name or a metric label can realistically
+ * contain. The zero-width set is Unicode's own, via property escapes, so it
+ * tracks the marks the runtime knows about.
+ */
+const WIDE_RANGES: readonly [number, number][] = [
+  [0x1100, 0x115f], // Hangul Jamo
+  [0x2e80, 0x303e], // CJK radicals, Kangxi, CJK symbols
+  [0x3041, 0x33ff], // Kana, Hangul compat, CJK compat
+  [0x3400, 0x4dbf], // CJK ext A
+  [0x4e00, 0x9fff], // CJK unified
+  [0xa000, 0xa4cf], // Yi
+  [0xac00, 0xd7a3], // Hangul syllables
+  [0xf900, 0xfaff], // CJK compat ideographs
+  [0xfe10, 0xfe19], // vertical forms
+  [0xfe30, 0xfe6f], // CJK compat forms
+  [0xff00, 0xff60], // fullwidth forms
+  [0xffe0, 0xffe6], // fullwidth signs
+  [0x1f300, 0x1f64f], // symbols, pictographs, emoticons
+  [0x1f680, 0x1f6ff], // transport and map
+  [0x1f900, 0x1f9ff], // supplemental symbols
+  [0x20000, 0x3fffd], // CJK ext B and beyond
+];
+
+/** Marks, joiners and variation selectors: drawn on the cell before them. */
+const ZERO_WIDTH_RE = /[\p{Mn}\p{Me}\p{Cf}\uFE00-\uFE0F]/u;
+
+/** Cells a single code point occupies. */
+function codePointWidth(cp: number): number {
+  if (ZERO_WIDTH_RE.test(String.fromCodePoint(cp))) return 0;
+  for (const [lo, hi] of WIDE_RANGES) if (cp >= lo && cp <= hi) return 2;
+  return 1;
+}
+
+/** Cells a string occupies, escapes removed. */
+function cellWidth(s: string): number {
+  let w = 0;
+  for (const ch of s) w += codePointWidth(ch.codePointAt(0)!);
+  return w;
+}
+
+export const visibleLength = (s: string): number => cellWidth(s.replace(ANSI_RE, ""));
 
 /** Pad to a visible width, ignoring escape sequences. */
 export function padEnd(s: string, width: number): string {
@@ -99,25 +151,40 @@ export function padStart(s: string, width: number): string {
   return len >= width ? s : " ".repeat(width - len) + s;
 }
 
-/** Truncate to a visible width, appending an ellipsis. Escapes are preserved. */
+const ESCAPE_RE = /\x1b\[[0-9;]*m/y;
+
+/**
+ * Truncate to a visible width, appending an ellipsis. Escapes are preserved.
+ *
+ * Walks code points rather than code units, so an astral character is never
+ * cut between its halves: a lone surrogate is not a character, and writing one
+ * to a terminal puts a replacement character on screen where the emoji was. A
+ * mark is never dropped between the two either, so what is left ends on a
+ * whole character rather than on half of one.
+ */
 export function truncate(s: string, width: number): string {
   if (visibleLength(s) <= width) return s;
   if (width <= 1) return "…";
+  const budget = width - 1;
   let out = "";
   let visible = 0;
   let i = 0;
-  while (i < s.length && visible < width - 1) {
-    if (s[i] === "\x1b") {
-      const m = /^\x1b\[[0-9;]*m/.exec(s.slice(i));
-      if (m) {
-        out += m[0];
-        i += m[0].length;
-        continue;
-      }
+  while (i < s.length) {
+    ESCAPE_RE.lastIndex = i;
+    const escape = ESCAPE_RE.exec(s);
+    if (escape) {
+      out += escape[0];
+      i += escape[0].length;
+      continue;
     }
-    out += s[i];
-    visible++;
-    i++;
+    const cp = s.codePointAt(i)!;
+    const ch = String.fromCodePoint(cp);
+    const w = codePointWidth(cp);
+    if (w === 0 || visible < budget) {
+      out += ch;
+      visible += w;
+    }
+    i += ch.length;
   }
   // Reset only when colour is on; otherwise the escape would print literally.
   return COLOR_ENABLED ? `${out}…\x1b[0m` : `${out}…`;

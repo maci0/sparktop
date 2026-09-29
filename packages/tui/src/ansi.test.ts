@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { C, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel } from "./ansi.ts";
+import { C, TONE, bold, chart, columns, coreBars, coreGrid, gauge, panel, truncate, visibleLength } from "./ansi.ts";
 
 /**
  * Evaluate an expression against ansi.ts in a process whose colour switch is
@@ -169,6 +169,48 @@ describe("panel", () => {
     expect(rows.map(plain).every((r) => r.length === 30)).toBe(true);
     expect(rows.map(plain)[1]).toContain("…");
   }, 20_000);
+});
+
+describe("text width", () => {
+  test("counts an emoji as the two cells it occupies, not its two code units", () => {
+    // One code point, two UTF-16 code units, two cells: the last two agree by
+    // accident, which is why the wide case below is the one that separates them.
+    expect([..."🧪"].length).toBe(1);
+    expect("🧪".length).toBe(2);
+    expect(visibleLength("🧪a")).toBe(3);
+  });
+
+  test("counts a CJK ideograph as two cells and ASCII as one", () => {
+    expect(visibleLength("北京")).toBe(4);
+    expect(visibleLength("ab")).toBe(2);
+  });
+
+  test("counts a combining accent as no cell of its own", () => {
+    // "é" written as e + combining acute.
+    expect(visibleLength("é")).toBe(1);
+  });
+
+  test("ignores escape sequences in the width", () => {
+    expect(visibleLength("\x1b[38;2;1;2;3mok\x1b[0m")).toBe(2);
+  });
+
+  test("truncation never splits a surrogate pair", async () => {
+    // Cutting between the halves leaves a lone surrogate, which a terminal
+    // prints as U+FFFD in place of the emoji.
+    const out = await drawIn<string>(UNCOLOURED, `ansi.truncate("a🧪bcd", 4)`);
+    expect([...out]).toContain("🧪");
+    expect(out).toBe("a🧪…");
+  });
+
+  test("truncation of wide characters stops at the requested cells", () => {
+    // "北京" is four cells; three leaves room for one ideograph and the ellipsis.
+    expect(visibleLength(truncate("北京", 3))).toBe(3);
+  });
+
+  test("truncation keeps the escape that closes a style", async () => {
+    const out = await drawIn<string>(COLOURED, `ansi.truncate(ansi.C.series1("北京北京"), 5)`);
+    expect(out.endsWith("\x1b[0m")).toBe(true);
+  });
 });
 
 describe("coreBars", () => {

@@ -256,7 +256,7 @@ function clusterSummary(snap: ClusterSnapshot, W: number): string[] {
 
   const t = snap.totals;
   const gaugeH = 2;
-  const nameW = Math.max(...online.map((n) => n.label.length));
+  const nameW = Math.max(...online.map((n) => visibleLength(n.label)));
 
   // --- Unified memory ------------------------------------------------------
   const vramPct = pctOf(t.vramUsedBytes, t.vramTotalBytes);
@@ -303,7 +303,7 @@ function clusterSummary(snap: ClusterSnapshot, W: number): string[] {
           const p = l.rateGbps > 0 ? (busiest / l.rateGbps) * 100 : 0;
           // Interface names run longer than hostnames, so this column is sized
           // for them rather than borrowing the node-name width.
-          const devW = Math.min(14, Math.max(...snap.fabric.links.map((x) => x.a.netdev.length)));
+          const devW = Math.min(14, Math.max(...snap.fabric.links.map((x) => visibleLength(x.a.netdev))));
           return `${dim(padEnd(truncate(l.a.netdev, devW), devW))} ${bar(p, Math.max(4, inner - devW - 12), C.series3)}${padStart(fmtGbps(busiest), 11)}`;
         })
       : [dim("no links resolved")]),

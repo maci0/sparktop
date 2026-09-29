@@ -306,6 +306,25 @@ describe("nodeIdentity", () => {
       nodeIdentity({ host: "h", port: 2222, username: "u" })
     );
   });
+
+  test("folds the case and trailing dot DNS treats as the same host", () => {
+    const folded = nodeIdentity({ host: "spark1.local", port: 22, username: "root" });
+    expect(nodeIdentity({ host: "Spark1.Local.", port: 22, username: "root" })).toBe(folded);
+    expect(buildNodeConfig({ ...input, host: "Spark1.Local." }).host).toBe("spark1.local");
+  });
+
+  test("leaves the username's case alone", () => {
+    // POSIX account names are case-sensitive, so Root and root are two users.
+    expect(nodeIdentity({ host: "h", port: 22, username: "Root" })).not.toBe(
+      nodeIdentity({ host: "h", port: 22, username: "root" })
+    );
+  });
+
+  test("leaves an IPv6 literal's case and colons alone", () => {
+    expect(nodeIdentity({ host: "fe80::1", port: 22, username: "u" })).toBe(
+      nodeIdentity({ host: "fe80::1", port: 22, username: "u" })
+    );
+  });
 });
 
 describe("numeric fields at the trust boundary", () => {

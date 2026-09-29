@@ -13,6 +13,7 @@
 import { Client } from "ssh2";
 import type { ConnectConfig } from "ssh2";
 import type { Clock, TimerHandle } from "./clock.ts";
+import { streamDecoder } from "./decode.ts";
 
 /** One connection to a node, from connecting to closing. */
 export interface NodeSession {
@@ -96,14 +97,15 @@ class SshSession implements NodeSession {
           settle();
           return reject(err);
         }
-        let out = "";
-        stream.on("data", (d: Buffer) => (out += d.toString()));
+        const out = streamDecoder();
+        let text = "";
+        stream.on("data", (d: Buffer) => (text += out.push(d)));
         // stderr is intentionally discarded: probe sections guard their own
         // failures, and a missing optional tool should not fail the poll.
         stream.stderr.resume();
         stream.on("close", () => {
           settle();
-          resolve(out);
+          resolve(text + out.end());
         });
         stream.on("error", (e: Error) => {
           settle();
