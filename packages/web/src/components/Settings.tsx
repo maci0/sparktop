@@ -181,7 +181,7 @@ export function Settings({ open, onClose, layout, theme, onTheme, snap, nodes, i
               <Row label="Poll interval" value={`${intervals.fast} ms fast · ${intervals.slow} ms slow`} />
               <Row label="Nodes online" value={`${snap?.totals.nodesOnline ?? 0} of ${snap?.totals.nodes ?? 0}`} />
               <Row label="Links" value={String(snap?.fabric.links.length ?? 0)} />
-              <Row label="Version" value="sparktop 0.1.0" />
+              <Row label="Version" value="sparktop 0.2.0" />
             </dl>
           </Group>
         </div>
