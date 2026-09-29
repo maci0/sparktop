@@ -148,6 +148,7 @@ describe("gpu memory provenance", () => {
     name: "GB10", uuid: "GPU-0", driverVersion: "580", cudaVersion: "13", unifiedMemory: derived,
     utilPct: 10, memUtilPct: null, temperatureC: 50, powerDrawW: 30, powerLimitW: 100,
     smClockMhz: 1000, smClockMaxMhz: 2000, throttleReasons: null,
+    clockEventCounters: null,
     vramTotalBytes: 128_000_000_000, vramUsedBytes: 12_000_000_000, vramUsedIsDerived: derived,
     processes: [],
   });

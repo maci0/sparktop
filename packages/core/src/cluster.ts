@@ -506,7 +506,7 @@ function buildWarnings(
     for (const sensor of n.thermal.sensors) {
       // A non-positive critical point carries no information; a ratio taken
       // against it is infinite and would raise the warning on every poll.
-      const limit = sensor.critC !== null && sensor.critC > 0 ? sensor.critC : SENSOR_LIMIT_C[sensor.kind];
+      const limit = typeof sensor.critC === "number" && sensor.critC > 0 ? sensor.critC : SENSOR_LIMIT_C[sensor.kind];
       const ratio = sensor.tempC / limit;
       if (!worst || ratio > worst.ratio) worst = { sensor, limit, ratio };
     }
