@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
 """
 Split a composite DGX Spark line-up image into per-variant chassis icons.
 
@@ -14,16 +18,14 @@ HAS_PHOTO with no file on disk renders a broken image.
 Two ways in, depending on what you have:
 
     # One composite grid image
-    python scripts/split-variants.py lineup.png
+    uv run scripts/split-variants.py lineup.png
 
     # A folder of already-separated images, each filename containing its
     # variant id (asus.png, dell.jpg, spark-nvidia-front.webp, ...)
-    python scripts/split-variants.py --singles ./.variant-staging
+    uv run scripts/split-variants.py --singles ./.variant-staging
 
 On Windows, scripts/save-variants.ps1 captures the eight images straight from
 the clipboard into a staging folder for the second form.
-
-Requires Pillow:  pip install pillow
 """
 
 from __future__ import annotations
@@ -33,10 +35,7 @@ import re
 import sys
 from pathlib import Path
 
-try:
-    from PIL import Image
-except ImportError:  # pragma: no cover
-    sys.exit("Pillow is required:  pip install pillow")
+from PIL import Image
 
 # Reading order of the composite: down the left column, then down the right.
 LEFT_COLUMN = ["nvidia", "dell", "hp", "lenovo"]

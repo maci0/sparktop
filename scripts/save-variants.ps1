@@ -9,7 +9,7 @@
 
     Afterwards, turn the captures into transparent WebP icons:
 
-        python scripts/split-variants.py --singles .\.variant-staging
+        uv run scripts/split-variants.py --singles .\.variant-staging
 
     Run from the repository root:
 
@@ -79,6 +79,6 @@ Write-Host ""
 Write-Host "Captured $captured image(s)." -ForegroundColor Green
 if ($captured -gt 0) {
     Write-Host "Now convert them to transparent WebP icons:" -ForegroundColor Cyan
-    Write-Host "    python scripts/split-variants.py --singles $OutDir" -ForegroundColor White
+    Write-Host "    uv run scripts/split-variants.py --singles $OutDir" -ForegroundColor White
     Write-Host "    bun run build:web" -ForegroundColor White
 }

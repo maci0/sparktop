@@ -23,7 +23,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.0"
+          bun-version: "1.4.2"
 
       # Installed so the generator can read each package's declared license
       # from the tree rather than reporting it unknown.
