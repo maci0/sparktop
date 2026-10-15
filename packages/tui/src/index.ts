@@ -10,6 +10,7 @@
 
 import {
   ClusterMonitor,
+  buildClusterSnapshot,
   loadConfig,
   configPath,
   nodesFromEnv,
@@ -17,8 +18,20 @@ import {
   type ClusterSnapshot,
 } from "@sparktop/core";
 import { screen, scrubControl } from "./ansi.ts";
-import { EXIT_USAGE, USAGE, UsageError, parseOptions, version, type Options } from "./options.ts";
+import {
+  EXIT_FAILURE,
+  EXIT_TTY,
+  EXIT_USAGE,
+  USAGE,
+  UsageError,
+  outputModeFromArgv,
+  parseOptions,
+  version,
+  type Options,
+} from "./options.ts";
+import { reportError, resolvedFormat, writeJSON, type ResolvedFormat } from "./output.ts";
 import { footer, render, type RenderState, type View } from "./render.ts";
+import { runSchema } from "./schema.ts";
 
 const raw = process.argv.slice(2);
 let opts: Options;
@@ -27,7 +40,13 @@ try {
 } catch (e) {
   if (!(e instanceof UsageError)) throw e;
   // Usage goes to stderr, since stdout is the frame a caller may be capturing.
-  console.error(`sparktop: ${e.message}\n\n${USAGE}`);
+  // JSON mode is the envelope alone, so a pipe is not handed the help screen.
+  const mode = outputModeFromArgv(raw);
+  if (resolvedFormat(mode, process.stdout.isTTY ?? false) === "json") {
+    reportError(mode, "usage", e.message, "see 'sparktop --help'");
+  } else {
+    console.error(`sparktop: ${e.message}\n\n${USAGE}`);
+  }
   process.exit(EXIT_USAGE);
 }
 if (opts.help) {
@@ -37,6 +56,27 @@ if (opts.help) {
 if (opts.version) {
   console.log(version());
   process.exit(0);
+}
+if (opts.schema) {
+  process.exit(runSchema(opts.schemaPath, opts.output));
+}
+
+const format: ResolvedFormat = resolvedFormat(opts.output, process.stdout.isTTY ?? false);
+
+/*
+ * The full-screen UI paints with cursor and alt-screen sequences. Without a
+ * terminal those bytes are garbage, and waiting here would also open SSH
+ * before anyone asked for a snapshot. snapshot and --once are the runs that
+ * print and exit.
+ */
+if (!opts.once && !process.stdout.isTTY) {
+  reportError(
+    opts.output,
+    "tty_required",
+    "stdout is not a terminal; the live dashboard needs one (use --once or snapshot for a snapshot)",
+    "use --once or snapshot",
+  );
+  process.exit(EXIT_TTY);
 }
 
 /*
@@ -179,8 +219,8 @@ if (serverUrl) {
   try {
     cfg = await loadConfig(opts.config ?? configPath());
   } catch (e) {
-    console.error(`sparktop: ${(e as Error).message}`);
-    process.exit(1);
+    reportError(opts.output, "failure", (e as Error).message, "");
+    process.exit(EXIT_FAILURE);
   }
   const envNodes = nodesFromEnv();
   if (envNodes.length) {
@@ -188,6 +228,15 @@ if (serverUrl) {
     cfg.nodes = cfg.nodes.filter((n) => !seen.has(`${n.username}@${n.host}:${n.port}`)).concat(envNodes);
   }
   if (opts.intervalMs !== undefined) cfg.fastIntervalMs = opts.intervalMs;
+
+  /*
+   * No enabled nodes means there is nothing to dial. The snapshot is the empty
+   * cluster the collector would publish, and the process does not wait out
+   * the one-shot deadline looking for disks that will never appear.
+   */
+  if (opts.once && cfg.nodes.every((n) => !n.enabled)) {
+    finishSnapshot(buildClusterSnapshot([]), format, false);
+  }
 
   const monitor = new ClusterMonitor(cfg);
   monitor.on("snapshot", onSnapshot);
@@ -202,11 +251,11 @@ if (serverUrl) {
 const out = process.stdout;
 
 /*
- * One-shot mode. Piping into a pager or capturing output in a script should
- * produce plain text, not an alternate-screen session that immediately exits,
- * so a non-TTY stdout implies --once.
+ * One-shot mode. A pipe is not an implied snapshot: the live UI already
+ * refused above when stdout is not a terminal. --once and `snapshot` are
+ * what a script asks for.
  */
-if (opts.once || !out.isTTY) {
+if (opts.once) {
   /*
    * Monotonic deadline: this bounds elapsed time, and a wall-clock step
    * backwards mid-wait would move the deadline into the future and hang a
@@ -235,12 +284,33 @@ if (opts.once || !out.isTTY) {
       break;
     }
   }
-  state.width = out.columns ?? 120;
-  state.height = 9999;
-  const lines = render(store.snapshot, state);
-  out.write(scrubControl(lines.join("\n")) + "\n");
+  const snap = store.snapshot;
+  if (!snap) {
+    reportError(opts.output, "failure", "no snapshot arrived", "");
+    stopSource();
+    process.exit(EXIT_FAILURE);
+  }
+  const configured = opts.server !== undefined || snap.nodes.length > 0;
+  finishSnapshot(snap, format, configured && !snap.nodes.some((n) => n.status === "online"));
+}
+
+function finishSnapshot(snap: ClusterSnapshot, fmt: ResolvedFormat, failed: boolean): never {
+  if (fmt === "json") writeJSON(snap);
+  else {
+    // process.stdout, not `out`: the empty-cluster path calls this before
+    // the terminal-lifecycle alias is initialized.
+    state.width = process.stdout.columns ?? 120;
+    state.height = 9999;
+    process.stdout.write(scrubControl(render(snap, state).join("\n")) + "\n");
+  }
   stopSource();
-  process.exit(store.snapshot?.nodes.some((n) => n.status === "online") ? 0 : 1);
+  if (failed) {
+    // Text mode stays quiet: the snapshot on stdout is the result, and exit 1
+    // is the signal a cron job already branches on. JSON mode also names it.
+    if (fmt === "json") reportError("json", "failure", "no node answered", "");
+    process.exit(EXIT_FAILURE);
+  }
+  process.exit(0);
 }
 
 function cleanup(): void {

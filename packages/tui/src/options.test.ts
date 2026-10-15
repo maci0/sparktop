@@ -12,7 +12,7 @@ const fails = (argv: string[]): string => {
 };
 
 describe("options", () => {
-  test("no arguments means collect directly, one frame only when not a TTY", () => {
+  test("no arguments is the live dashboard, not an implied snapshot", () => {
     expect(parseOptions([])).toEqual({
       help: false,
       version: false,
@@ -20,6 +20,10 @@ describe("options", () => {
       config: undefined,
       intervalMs: undefined,
       once: false,
+      output: "auto",
+      schema: false,
+      schemaPath: [],
+      snapshot: false,
     });
   });
 
@@ -71,8 +75,30 @@ describe("options", () => {
     expect(fails(["--server", "not a url"])).toBe("--server must be a URL, got 'not a url'");
   });
 
+  test("snapshot and schema are commands, and -o selects the format", () => {
+    expect(parseOptions(["snapshot"]).snapshot).toBe(true);
+    expect(parseOptions(["snapshot"]).once).toBe(true);
+    expect(parseOptions(["schema", "snapshot"])).toEqual({
+      help: false,
+      version: false,
+      server: undefined,
+      config: undefined,
+      intervalMs: undefined,
+      once: false,
+      output: "auto",
+      schema: true,
+      schemaPath: ["snapshot"],
+      snapshot: false,
+    });
+    expect(parseOptions(["-o", "json", "snapshot"]).output).toBe("json");
+    expect(parseOptions(["--json"]).output).toBe("json");
+    expect(fails(["--output", "yaml"])).toContain("--output must be auto, text, or json");
+    expect(fails(["--json", "-o", "text"])).toContain("conflicts");
+    expect(fails(["snapshot", "dashboard"])).toContain("unexpected argument");
+  });
+
   test("the usage text names every flag the parser accepts", () => {
-    for (const flag of ["--server", "--config", "--interval", "--once", "-h, --help", "-v, --version"]) {
+    for (const flag of ["--server", "--config", "--interval", "--once", "--output", "--json", "schema", "snapshot", "-h, --help", "-v, --version"]) {
       expect(USAGE).toContain(flag);
     }
   });

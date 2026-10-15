@@ -1,6 +1,6 @@
 {
   "name": "sparktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Realtime TUI + web dashboard for multi-node NVIDIA DGX Spark clusters, with ConnectX-7 RDMA fabric telemetry",
   "license": "MIT",

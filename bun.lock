@@ -12,7 +12,7 @@
     },
     "packages/core": {
       "name": "@sparktop/core",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "ssh2": "^1.17.0",
       },
@@ -22,14 +22,14 @@
     },
     "packages/server": {
       "name": "@sparktop/server",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@sparktop/core": "workspace:*",
       },
     },
     "packages/tui": {
       "name": "@sparktop/tui",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "bin": {
         "sparktop": "./src/index.ts",
       },
@@ -39,7 +39,7 @@
     },
     "packages/web": {
       "name": "@sparktop/web",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@sparktop/core": "workspace:*",
         "react": "^19.0.0",

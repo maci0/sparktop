@@ -276,11 +276,16 @@ nodes collapse to one line each, and only then do whole panels go. The node
 panel is never dropped. In practice an 80x24 window still shows every machine,
 every link, the engines and the running jobs.
 
-Piping to a file or a pager prints one frame and exits, so `sparktop --once`
-works in scripts and cron. It exits 0 when a node answered and 1 when none did,
-so a cron job can tell a working cluster from a broken one. Set `FORCE_COLOR=1`
-to keep the escapes when capturing to a file, or `NO_COLOR=1` to drop them.
-`sparktop --help` lists every flag.
+The full-screen UI needs a terminal. A pipe with no command exits 4
+(`tty_required`) and does not open SSH. `sparktop snapshot` and `sparktop --once`
+print one snapshot and exit: JSON when stdout is not a terminal, and the text
+frame with `-o text`. Exit 0 when a node answered, or when no nodes are
+configured. Exit 1 when nodes are configured and none answered, so a cron job
+can tell a working cluster from a broken one. In JSON mode that failure also
+writes `{"error":{"kind","message","hint"}}` as the last line on stderr.
+`sparktop schema` prints the CLI Spec document and needs no config. Set
+`FORCE_COLOR=1` to keep the escapes when capturing a text frame, or `NO_COLOR=1`
+to drop them. `sparktop --help` lists every flag.
 
 ## How it works
 
