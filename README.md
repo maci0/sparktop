@@ -1,6 +1,11 @@
 <div align="center">
 
-# sparktop
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="sparktop" width="380">
+  </picture>
+</h1>
 
 **Realtime TUI and web dashboard for multi-node NVIDIA DGX Spark clusters.**
 
