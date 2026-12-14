@@ -194,7 +194,7 @@ describe("backup", () => {
     for (let h = 0; h < 5; h++) {
       backup({ dataPath, configPath, destDir, keep: 2, now: new Date(2026, 8, 29, h) });
     }
-    const dirs = readdirSync(destDir).filter((d) => d.startsWith("sparktop-"));
+    const dirs = readdirSync(destDir).filter((d) => d.startsWith("sparktop-")).sort();
     expect(dirs).toHaveLength(2);
     expect(latestBackup(destDir)).toContain(dirs[1]!);
   });
