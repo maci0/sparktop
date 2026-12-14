@@ -38,9 +38,9 @@ jobs:
           # itself a supported version.
           bun-version: "1.4.2"
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.9.7"
+          version: "0.13.15"
 
       # shellcheck has no pinned version (apt, see scripts/lint-tools.env), so
       # scripts/lint.sh only checks it for presence. Installing it is still this
