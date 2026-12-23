@@ -14,8 +14,8 @@
   "repository": { "type": "git", "url": "https://github.com/metaspartan/sparktop.git" },
   "workspaces": ["packages/*"],
   "type": "module",
-  "packageManager": "bun@1.4.2",
-  "engines": { "bun": ">=1.4.2" },
+  "packageManager": "bun@1.5.0",
+  "engines": { "bun": ">=1.5.0" },
   "scripts": {
     "dev": "bun run --cwd packages/server dev",
     "dev:web": "bun run --cwd packages/web dev",
@@ -26,7 +26,7 @@
     "tui": "bun run --cwd packages/tui start",
     "start": "bun run --cwd packages/server start",
     "backup": "bun scripts/backup.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "bun check",
     "lint": "./scripts/lint.sh",
     "lint:sh": "./scripts/lint.sh sh",
     "lint:py": "./scripts/lint.sh py",
@@ -39,7 +39,6 @@
   },
   "devDependencies": {
     "@sparktop/core": "workspace:*",
-    "@types/bun": "^1.1.14",
-    "typescript": "^5.7.2"
+    "@types/bun": "^1.5.0"
   }
 }

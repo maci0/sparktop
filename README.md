@@ -25,7 +25,7 @@ they are serving, and the RDMA fabric between them.
 ## Quick start
 
 You need one or more DGX Sparks reachable over SSH, and either Docker or
-[Bun](https://bun.sh) 1.4+ on the machine you run this from. Nothing gets
+[Bun](https://bun.sh) 1.5+ on the machine you run this from. Nothing gets
 installed on the Sparks themselves.
 
 ```bash
@@ -107,7 +107,7 @@ on anything else that can reach them. Compose publishes the dashboard on
 `127.0.0.1`; set `SPARKTOP_BIND=0.0.0.0` (and `SPARKTOP_TOKEN`) to reach it
 from another machine.
 
-**Without Docker** — requires [Bun](https://bun.sh) 1.4+:
+**Without Docker** — requires [Bun](https://bun.sh) 1.5+:
 
 ```bash
 bun install --frozen-lockfile && bun run build:web && bun run start
@@ -846,7 +846,7 @@ live in `scripts/lint-tools.env`, which CI reads too.
 
 Bun is pinned: `packageManager` in `package.json` names the version the lockfile
 was resolved with, and the Dockerfile builds on that same version rather than a
-floating `1.4-alpine` tag. CI builds on the pinned floor and on `latest`, so a
+floating `1.5-alpine` tag. CI builds on the pinned floor and on `latest`, so a
 future Bun that breaks the build is caught there.
 
 ```

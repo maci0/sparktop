@@ -7,10 +7,10 @@
 # needs an SSH client path to the nodes, not to be one of them.
 
 # ---- Stage 1: dependencies -------------------------------------------------
-# One version, named once: `1.4-alpine` moves with every patch release, so two
+# One version, named once: `1.5-alpine` moves with every patch release, so two
 # builds a week apart bundle different runtimes under the same tag. This is the
 # floor from package.json engines and the CI matrix floor.
-ARG BUN_VERSION=1.4.2
+ARG BUN_VERSION=1.5.0
 FROM oven/bun:${BUN_VERSION}-alpine AS deps
 WORKDIR /app
 
